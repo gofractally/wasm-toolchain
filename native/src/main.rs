@@ -1,5 +1,10 @@
 mod cache;
+mod limits;
+mod meter;
 mod pins;
+mod sandbox;
+use meter::{Budget, Job};
+use sandbox::{Policy, Scratch};
 use sha2::{Digest, Sha256};
 use std::{
     env,
@@ -10,15 +15,18 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-use wasmtime::{Engine, InstancePre, Linker, Module, Store};
-use wasmtime_wasi::{
-    FsPerms, I32Exit, WasiCtxBuilder,
-    p1::{self, WasiP1Ctx},
-};
+use wasmtime::{Engine, InstancePre, Linker, Module};
+use wasmtime_wasi::{FsPerms, WasiCtxBuilder, p1};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
-type Command = InstancePre<WasiP1Ctx>;
-fn run(command: &Command, guest: &Path, argv: &[&str]) -> Result<Duration> {
+type Command = InstancePre<Job>;
+fn run(
+    command: &Command,
+    guest: &Path,
+    argv: &[&str],
+    budget: &mut Budget,
+    guard: Option<&Scratch>,
+) -> Result<Duration> {
     let mut builder = WasiCtxBuilder::new();
     builder
         .args(argv)
@@ -38,18 +46,9 @@ fn run(command: &Command, guest: &Path, argv: &[&str]) -> Result<Duration> {
         .allow_tcp(false)
         .allow_udp(false)
         .preopened_dir(guest, "/", FsPerms::ReadWrite)?;
-    let mut store = Store::new(command.module().engine(), builder.build_p1());
-    let instance = command.instantiate(&mut store)?;
-    let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
-    let clock = Instant::now();
-    let result = start.call(&mut store, ());
-    let elapsed = clock.elapsed();
-    if let Err(error) = result
-        && !matches!(error.downcast_ref::<I32Exit>(), Some(I32Exit(0)))
-    {
-        return Err(error.into());
-    }
-    Ok(elapsed)
+    budget
+        .invoke(command, builder.build_p1(), guard)
+        .map_err(|err| format!("{}: {err:#}", argv[0]).into())
 }
 const MAX_BYTES: u64 = 64 << 20;
 fn read(path: &Path, limit: u64) -> Result<Vec<u8>> {
@@ -93,13 +92,21 @@ struct Plan {
 }
 
 impl Plan {
-    fn prepare(tools: &Path, ext: &str, cache: Option<wasmtime::Cache>) -> Result<Self> {
+    fn prepare(
+        tools: &Path,
+        ext: &str,
+        cache: Option<wasmtime::Cache>,
+        metered: bool,
+    ) -> Result<Self> {
         let mut config = wasmtime::Config::new();
         // Binaryen 133 uses Wasm exceptions.
-        config.wasm_exceptions(true).cache(cache);
+        config
+            .wasm_exceptions(true)
+            .consume_fuel(metered)
+            .cache(cache);
         let engine = Engine::new(&config)?;
-        let mut linker: Linker<WasiP1Ctx> = Linker::new(&engine);
-        p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
+        let mut linker: Linker<Job> = Linker::new(&engine);
+        p1::add_to_linker_sync(&mut linker, |job| &mut job.wasi)?;
         // Match the single-file browser host. Never spawn a host program.
         for name in ["poll", "wait", "spawn"] {
             linker.func_wrap("psiserve_process", name, |_: i32, _: i32, _: i32| 52i32)?;
@@ -171,7 +178,7 @@ impl Plan {
     }
 
     // Only compiled tools and immutable libraries survive between jobs.
-    fn build(&self, input: &[u8]) -> Result<(Vec<u8>, Duration)> {
+    fn build(&self, input: &[u8], budget: &mut Budget) -> Result<(Vec<u8>, Duration)> {
         let dir = tempfile::Builder::new()
             .prefix("wasm-toolchain-")
             .permissions(fs::Permissions::from_mode(0o700))
@@ -186,13 +193,27 @@ impl Plan {
             fs::write(libs.join(name), bytes)?;
         }
         fs::write(work.join(self.source), input)?;
+        let guard = budget
+            .policy
+            .disk
+            .map(|cap| Scratch::new(root, cap))
+            .transpose()?;
+        if let Some(guard) = &guard {
+            budget.disk_peak = guard.check()?;
+        }
         let mut guest = Duration::ZERO;
         for step in &self.steps {
             guest += run(
                 &step.command,
                 root,
                 &step.args.split_whitespace().collect::<Vec<_>>(),
+                budget,
+                guard.as_ref(),
             )?;
+            if let Some(guard) = &guard {
+                budget.disk_peak = budget.disk_peak.max(guard.check()?);
+            }
+            budget.policy.check_process()?;
         }
         let output = read(&work.join("main.wasm"), MAX_BYTES)?;
         wasmparser::Validator::new().validate_all(&output)?;
@@ -200,10 +221,21 @@ impl Plan {
     }
 }
 
-const USAGE: &str = "wasm-toolchain --tools DIR [--stats] [--no-cache] [--repeat N] INPUT.{cpp,c,rs,wasm} -o OUTPUT.wasm";
+const USAGE: &str = "wasm-toolchain --tools DIR [OPTIONS] INPUT.{cpp,c,rs,wasm} -o OUTPUT.wasm
+  --stats --no-cache --repeat N
+  --sandbox               Defaults: 8 GiB memory, 2 GiB disk, 600 CPU seconds
+  --max-memory SIZE       Process peak RSS and compiler linear memory (--max-mem)
+  --max-disk SIZE         Compiler scratch and output, disables disk cache
+  --max-cpu SECONDS       Total process CPU time across all threads
+  --measure-gas           Report compiler Wasmtime fuel per build
+  --gas-limit N           Cap and report fuel across all steps of each build
+SIZE is a byte count or an integer with KiB, MiB or GiB suffix. Limits can be used independently.";
 
 fn main() -> Result<()> {
-    let mut args = env::args_os().skip(1);
+    let mut args = env::args_os().skip(1).peekable();
+    let worker = args.next_if(|a| a == "--build-worker").is_some();
+    let mut policy = Policy::default();
+    let mut sandbox = false;
     let mut tools = None;
     let mut stats = false;
     let mut enable_cache = true;
@@ -214,6 +246,14 @@ fn main() -> Result<()> {
             Some("--tools") => tools = Some(PathBuf::from(args.next().ok_or(USAGE)?)),
             Some("--stats") => stats = true,
             Some("--no-cache") => enable_cache = false,
+            Some("--sandbox") => sandbox = true,
+            Some("--measure-gas") => policy.measure = true,
+            Some(
+                key @ ("--max-memory" | "--max-mem" | "--max-disk" | "--max-cpu" | "--gas-limit"),
+            ) => {
+                let raw = args.next().ok_or(USAGE)?;
+                policy.set(key, raw.to_str().ok_or(USAGE)?)?;
+            }
             Some("--repeat") => {
                 repeat = args
                     .next()
@@ -235,19 +275,48 @@ fn main() -> Result<()> {
         return Err(USAGE.into());
     }
     let tools = tools.ok_or(USAGE)?;
+    if sandbox {
+        policy.defaults();
+    }
+    if worker && !policy.guarded() {
+        return Err(USAGE.into());
+    }
     let source = Path::new(source);
     let output = Path::new(output);
-    if output.try_exists()? {
+    if fs::symlink_metadata(output).is_ok() {
         return Err("output already exists".into());
     }
     let ext = source.extension().and_then(|e| e.to_str()).ok_or(USAGE)?;
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if policy.guarded() && !worker {
+        let staged = tempfile::NamedTempFile::new_in(parent)?;
+        policy.supervise(staged.as_file())?;
+        let size = staged.as_file().metadata()?.len();
+        if !(8..=MAX_BYTES).contains(&size) {
+            return Err("invalid worker output size".into());
+        }
+        staged.persist_noclobber(output)?;
+        println!("{} {size} bytes", output.display());
+        return Ok(());
+    }
+    policy.activate()?;
     let bytes = read(source, MAX_BYTES)?;
+    // All pinned sysroot files and the input coexist before the first call.
+    let libs = if ext == "rs" {
+        pins::SYSROOT.iter().map(|lib| lib.size).sum::<u64>()
+    } else {
+        0
+    };
+    policy.check_disk(bytes.len() as u64 + libs)?;
     if ext == "wasm" {
         wasmparser::Validator::new().validate_all(&bytes)?;
     } else {
         std::str::from_utf8(&bytes)?;
     }
-    let cache = if enable_cache {
+    let cache = if enable_cache && policy.disk.is_none() {
         match cache::open() {
             Ok(cache) => Some(cache),
             Err(e) => {
@@ -259,7 +328,7 @@ fn main() -> Result<()> {
         None
     };
     let start = Instant::now();
-    let plan = Plan::prepare(&tools, ext, cache.clone())?;
+    let plan = Plan::prepare(&tools, ext, cache.clone(), policy.metered())?;
     if stats {
         if let Some(c) = cache {
             eprintln!(
@@ -276,7 +345,10 @@ fn main() -> Result<()> {
     let mut result = None;
     for i in 1..=repeat {
         let start = Instant::now();
-        let (wasm, guest) = plan.build(&bytes)?;
+        let mut budget = Budget::new(policy);
+        let built = plan.build(&bytes, &mut budget);
+        budget.report(i);
+        let (wasm, guest) = built?;
         if stats {
             eprintln!("build {i} elapsed={:?} guest={guest:?}", start.elapsed());
         }
@@ -286,10 +358,15 @@ fn main() -> Result<()> {
         result = Some(wasm);
     }
     let wasm = result.ok_or("no output")?;
-    let parent = output
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+    if worker {
+        policy.check_disk(wasm.len() as u64)?;
+        policy.check_process()?;
+        let mut sink = std::io::stdout().lock();
+        sink.write_all(&wasm)?;
+        sink.flush()?;
+        policy.check_process()?;
+        return Ok(());
+    }
     let mut staged = tempfile::NamedTempFile::new_in(parent)?;
     staged.write_all(&wasm)?;
     staged.persist_noclobber(output)?;

@@ -21,7 +21,15 @@ Download just the pack you need. The optional optimizer works with either langua
 
 ## Compile in a terminal
 
-The [native macOS and Linux runner](https://github.com/gofractally/wasm-toolchain/tree/main/native) is available from source. It embeds Wasmtime and caches the compiled tools across launches. Once built, it runs without Node.js or Python.
+Download the [native macOS or Linux runner](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.1) and a compiler pack above. The Rust runner embeds Wasmtime, caches compiled tools across launches, and runs without Node.js or Python. Check the release checksums before extracting. From a directory containing the extracted runner and a downloaded C++ pack, try
+
+```sh
+mkdir compilers
+tar xf wasm-cpp.tar.xz -C compilers
+./wasm-toolchain --tools compilers --sandbox --measure-gas compilers/cpp/examples/gray.cpp -o gray.wasm
+```
+
+The [resource controls](native/README.md#resource-budgets) include memory, scratch bytes, process CPU time and a shared compiler fuel budget. Measure your workload locally before setting a hard gas limit.
 
 The examples bundled in the RC1 downloads use Node.js 22.13+. No npm install is needed. Check your downloads against [SHA256SUMS](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/SHA256SUMS) and run the relevant commands in a fresh directory. Each example exports a function that converts an RGB color to grayscale.
 

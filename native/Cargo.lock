@@ -1422,6 +1422,8 @@ dependencies = [
 name = "wasm-toolchain"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "libc",
  "rustix",
  "sha2",
  "tempfile",

@@ -5,9 +5,11 @@ edition = "2024"
 publish = false
 
 [dependencies]
-rustix = { version = "1", features = ["process"] }
+anyhow = "1"
+libc = "0.2"
+rustix = { version = "1", features = ["fs", "process"] }
 wasmparser = { version = "0.263", default-features = false, features = ["std", "validate", "features"] }
 sha2 = "0.10"
 tempfile = "3"
-wasmtime = { version = "51.0.0", default-features = false, features = ["cache", "gc", "gc-drc", "cranelift", "parallel-compilation", "runtime", "std"] }
+wasmtime = { version = "51.0.0", default-features = false, features = ["cache", "call-hook", "gc", "gc-drc", "cranelift", "parallel-compilation", "runtime", "std"] }
 wasmtime-wasi = { version = "51.0.0", default-features = false, features = ["p1"] }
