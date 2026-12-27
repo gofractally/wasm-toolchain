@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wasm Toolchain · Browser workspace</title>
+<style>
+:root{color-scheme:dark;--ink:#e7ebf5;--muted:#a2aec1;--line:#2a3342;--bg:#10151e;--pane:#161d28;--accent:#6fe5bf;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+body{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);margin:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100dvh}
+header,nav,footer,.bar,.flex{display:flex;align-items:center;gap:10px}
+header,nav,footer{padding:0 22px;border-bottom:1px solid var(--line)}
+header{height:65px;background:var(--pane);gap:14px}
+svg{width:34px;flex:none}h1{font-size:18px;letter-spacing:-.5px;margin:0}small{font-size:12px;color:var(--muted)}.spacer{flex:1}
+nav{padding-block:12px;flex-wrap:wrap}
+button,select,input{font:inherit;color:inherit;border:1px solid #354256;background:#1b2431;border-radius:7px;min-height:34px;padding:6px 11px}
+button,select{cursor:pointer;font-size:13px;font-weight:500}
+button:hover:enabled,select:hover{background:#28364a}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+#build{background:var(--accent);color:#0b2924;border-color:var(--accent);font-weight:650;padding-inline:19px}
+#build:hover{background:#a7f8db}
+#stop{color:#ffb4a1}#openSdk{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{min-height:0;display:grid;grid-template-columns:clamp(200px,20vw,320px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(168px,27vh,380px)}
+aside{background:var(--pane);grid-row:1/3;border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.bar{border-bottom:1px solid var(--line);height:43px;padding:0 16px;color:var(--muted);font-size:13px;flex:none}
+.bar button,footer button{min-height:25px;font-size:12px;border-color:transparent;padding:4px 8px;background:transparent}
+.bar b,footer b{font-size:11px;text-transform:uppercase;letter-spacing:1.4px}
+#files{padding:8px 0;overflow:auto;flex:1}
+#files button{border:0;border-left:3px solid transparent;padding:9px 15px;width:100%;background:none;text-align:left;border-radius:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:13px var(--mono);color:#c8d2e1}
+#files button:hover{background:#1d2735}#files button[aria-current=true]{color:var(--accent);background:#203239;border-color:var(--accent)}
+#search{margin:10px 12px 0;font-size:12px;background:var(--bg);min-width:0}
+#path{color:var(--ink);font:13px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#editor,#terminal{min-height:0;display:flex;flex-direction:column}
+.pad{padding:16px;display:grid;gap:8px;border-top:1px solid var(--line)}
+.pad small{line-height:1.6}
+#code{display:flex;min-height:0;flex:1}
+#lines,textarea,pre,#stdin{font:14px/1.7 var(--mono);tab-size:4}
+textarea,#lines{padding:18px 16px;margin:0;border:0;white-space:pre}
+textarea{background:transparent;flex:1;min-width:0;resize:none;outline:none!important;color:#e5eaf4}
+textarea:focus{box-shadow:inset 0 0 0 1px #345d60}
+#lines{user-select:none;color:#677994;text-align:right;overflow:hidden;min-width:48px;padding-right:8px}
+#terminal{border-top:1px solid var(--line);background:#0c1119}
+#terminal .bar{background:var(--pane)}
+#terminal button[aria-pressed=true],.good{color:var(--accent)}
+pre{margin:0;padding:13px 18px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;color:#d1deee}
+#stdin{padding:3px 8px;flex:1;max-width:340px;min-width:64px;font-size:12px;min-height:25px}
+#status{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+footer{min-width:0;color:var(--muted);border-top:1px solid var(--line);background:#19212d;border-bottom:0;height:35px;font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent);display:inline-block;margin-right:6px}
+.bad{color:#ffae9d!important}#download{color:var(--accent)}
+dialog{border:1px solid #39465a;border-radius:14px;background:var(--pane);color:inherit;width:min(540px,94vw);line-height:1.55;padding:24px}
+dialog::backdrop{background:#0009}dialog h2{margin:0;font-size:18px}
+code{color:var(--accent)}
+@media(max-width:800px){header,nav,footer{padding-inline:10px;gap:6px}.wide{display:none}main{grid-template-columns:150px minmax(0,1fr)}#lines{display:none}textarea{font-size:12px;padding:9px}.pad{padding:8px}button,select{padding-inline:7px}.bar{padding-inline:7px;gap:4px}#openSdk{max-width:112px}}
+@media(max-width:580px){main{grid-template-columns:1fr;grid-template-rows:48px minmax(110px,1fr) minmax(125px,26vh)}aside{grid-row:1;flex-direction:row;overflow:auto}aside .bar,aside .pad,#search,#remove{display:none}#files{display:flex;padding:3px}#files button{width:auto;flex-shrink:0}header{height:48px}nav{padding-block:6px}#build{padding-inline:9px}#stdin{max-width:108px}#download{font-size:11px}.spacer{min-width:0}#terminal .bar{height:35px}}
+</style>
+</head>
+<body>
+<header>
+<svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#284942"/><path d="m7 13 5 11 6-12 6 12 5-11" stroke="#6fe5bf" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+<h1>Wasm Toolchain</h1><small class="wide">Browser workspace</small><span class="spacer"></span>
+<small class="wide"><i class="dot"></i>Local execution</small>
+<button id="guide">Quick guide</button>
+</header>
+<nav aria-label="Project">
+<select id="project" aria-label="Current project"></select>
+<button id="open">Open ZIP</button><button id="folder" class="wide">Open folder</button>
+<button id="save">Save project</button>
+<button id="openSdk" title="Choose a separate SDK ZIP">Attach SDK</button>
+<button id="clearSdk" hidden aria-label="Detach SDK">×</button>
+<span class="spacer"></span>
+<button id="stop" hidden>Stop</button>
+<button id="build" title="Build project (Ctrl or Command + Enter)">Build</button>
+<button id="run" disabled>▷ Run</button>
+<button id="download" disabled>Download</button>
+</nav>
+<main>
+<aside>
+<div class="bar"><b>Files</b><span id="count"></span><span class="spacer"></span><button id="add">＋ New</button></div>
+<input id="search" type="search" placeholder="Find a file" aria-label="Filter files" hidden>
+<div id="files"></div>
+<div class="pad"><small>Target</small><span style="font:13px var(--mono)">wasm32-wasip1</span>
+<small class="wide">Clang 22 · Rust 1.100-dev<br>WASI Preview 1 · Binaryen 133</small></div>
+</aside>
+<section id="editor">
+<div class="bar"><span id="path"></span><span class="spacer"></span><span id="position" class="wide"></span><button id="remove">Remove file</button></div>
+<div id="code"><div id="lines" aria-hidden="true"></div><textarea id="source" aria-label="Source editor" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></div>
+</section>
+<section id="terminal">
+<div class="bar"><button id="log" aria-pressed="true">Build log</button><button id="output" aria-pressed="false">Output</button><span class="spacer"></span><input id="stdin" placeholder="Standard input" aria-label="Standard input"></div>
+<pre id="console" tabindex="0"></pre>
+</section>
+</main>
+<footer><i class="dot"></i><span id="status" role="status">Ready</span><span id="size"></span><span class="wide">⌘ / Ctrl + Enter to build</span></footer>
+<dialog id="help"><div class="flex"><h2>Build in your browser</h2><span class="spacer"></span><button id="closeHelp">Close</button></div>
+<p>Choose an example, edit the files, then select <strong>Build</strong>. Run a command with optional standard input or download the compiled file. A reactor or service requires its own host.</p>
+<p>Open a folder or ZIP with <code>Cargo.toml</code> or <code>project.json</code> at the root. Rust dependencies must be local or vendored with a lockfile. Build scripts and macros run in Wasm. They cannot launch native programs.</p>
+<p>Use <strong>Attach SDK</strong> for a project that declares <code>"sdk": true</code> or an SDK checksum. The SDK files appear under <code>sdk/</code> during the build.</p>
+<p>Save your project ZIP before closing. Edits stay in this tab. Large builds need desktop memory. Use Stop to terminate a worker.</p>
+<button id="licenses">Download licenses</button>
+</dialog>
+<input hidden type="file" accept=".zip" id="archive">
+<input hidden type="file" webkitdirectory multiple id="directory">
+<input hidden type="file" accept=".zip" id="sdkFile">
+<!-- EMBED -->
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

@@ -50,6 +50,9 @@ export class WASI {
       this._outBuf   = '';
       this._errBuf   = '';
       this._debug    = !!opts.debug;
+      this._readOnly = (opts.readOnly ?? []).map(normalize);
+      this._outputLeft = opts.outputLimit ?? Infinity;
+      this._pendingInput = null;
 
       // fd table — keyed by integer fd
       this.fds = new Map();
@@ -63,7 +66,7 @@ export class WASI {
       const preopens = opts.preopens ?? [];
       let nextPre = 3;
       for (const p of preopens) {
-         this.fds.set(nextPre, { kind: 'preopen_dir', path: normalize(p), position: 0n });
+         this.fds.set(nextPre, { kind: 'preopen_dir', path: normalize(p.path ?? p), name: p.name ?? normalize(p), position: 0n });
          this._preopenFds.push(nextPre);
          nextPre++;
       }
@@ -96,7 +99,7 @@ export class WASI {
             fd_seek:            W('fd_seek',            (fd, off, w2, newp) => w._fd_seek(fd, off, w2, newp)),
             fd_tell:            W('fd_tell',            (fd, ptr)        => w._fd_tell(fd, ptr)),
             fd_sync:            (fd) => E.SUCCESS,
-            fd_readdir:         W('fd_readdir',         (fd, buf, sz, cookie_lo, cookie_hi, nread) => w._fd_readdir(fd, buf, sz, cookie_lo, cookie_hi, nread)),
+            fd_readdir:         W('fd_readdir',         (fd, buf, sz, cookie, nread) => w._fd_readdir(fd, buf, sz, cookie, nread)),
             fd_renumber:        (from, to) => E.SUCCESS,
             fd_advise:          (fd, off, len, advice) => E.SUCCESS,
             fd_allocate:        (fd, off, len) => E.SUCCESS,
@@ -129,7 +132,9 @@ export class WASI {
                return E.SUCCESS;
             },
             random_get:         (buf, len) => {
-               crypto.getRandomValues(w._bytes().subarray(buf, buf + len));
+               const dest = new Uint8Array(w.memory.buffer, buf >>> 0, len >>> 0);
+               for (let i = 0; i < dest.length; i += 65536)
+                  crypto.getRandomValues(dest.subarray(i, i + 65536));
                return E.SUCCESS;
             },
 
@@ -264,14 +269,14 @@ export class WASI {
       const dv = this._dv();
       dv.setUint8(ptr + 0, 0); // preopentype: dir
       // pr_name_len is at offset 4 (after 4-byte tag + padding)
-      dv.setUint32(ptr + 4, new TextEncoder().encode(slot.path).length, true);
+      dv.setUint32(ptr + 4, new TextEncoder().encode(slot.name).length, true);
       return E.SUCCESS;
    }
 
    _fd_prestat_dir_name(fd, buf, len) {
       const slot = this.fds.get(fd);
       if (!slot || slot.kind !== 'preopen_dir') return E.BADF;
-      const bytes = new TextEncoder().encode(slot.path);
+      const bytes = new TextEncoder().encode(slot.name);
       if (bytes.length > len) return E.INVAL;
       this._writeBytes(buf, bytes);
       return E.SUCCESS;
@@ -288,7 +293,9 @@ export class WASI {
          const chunks = [];
          for (const { buf, len } of iovs) {
             if (len === 0) continue;
-            chunks.push(this._bytes().slice(buf, buf + len));
+            this._outputLeft -= len;
+            if (this._outputLeft < 0) throw Error('WASI output limit exceeded');
+            chunks.push(this._bytes().subarray(buf, buf + len));
             total += len;
          }
          const text = new TextDecoder('utf-8', { fatal: false }).decode(concat(chunks));
@@ -303,25 +310,33 @@ export class WASI {
       const entry = this.fs.get(slot.path);
       if (!entry || entry.kind !== 'file') return E.BADF;
 
-      // Concat the iovecs, place at slot.position
-      const chunks = [];
-      for (const { buf, len } of iovs) {
-         if (len === 0) continue;
-         chunks.push(this._bytes().slice(buf, buf + len));
-         total += len;
-      }
-      const src = concat(chunks);
-      const newSize = Math.max(entry.data.byteLength, slot.position + src.byteLength);
-      if (newSize > entry.data.byteLength) {
-         const grown = new Uint8Array(newSize);
-         grown.set(entry.data, 0);
-         entry.data = grown;
-      }
-      entry.data.set(src, slot.position);
-      slot.position += src.byteLength;
-      entry.mtime_ns = BigInt(Date.now()) * 1_000_000n;
-      this._writeU32(nwritten_ptr, total);
+      const count = this._writeFile(entry, slot.position, iovs);
+      slot.position += count;
+      this._writeU32(nwritten_ptr, count);
       return E.SUCCESS;
+   }
+
+   // Grow an owned buffer geometrically. Copying the whole archive for every
+   // small write makes a large Rust library quadratic in time and allocations.
+   _writeFile(entry, offset, iovs) {
+      const total = iovs.reduce((sum, {len}) => sum + len, 0);
+      const end = offset + total;
+      if (end > entry.data.length) {
+         if (!entry.storage || entry.storage.byteLength < end) {
+            const capacity = Math.max(end, Math.min(0x7fffffff, entry.data.length * 2));
+            const storage = new Uint8Array(capacity);
+            storage.set(entry.data);
+            entry.storage = storage;
+         }
+         entry.data = entry.storage.subarray(0, end);
+      }
+      const memory = this._bytes();
+      for (const {buf, len} of iovs) {
+         entry.data.set(memory.subarray(buf, buf + len), offset);
+         offset += len;
+      }
+      entry.mtime_ns = BigInt(Date.now()) * 1_000_000n;
+      return total;
    }
 
    _fd_read(fd, iovs_ptr, iovs_len, nread_ptr) {
@@ -329,10 +344,14 @@ export class WASI {
       if (!slot) return E.BADF;
 
       if (slot.kind === 'stdin') {
-         const line = this._stdinFn();
-         if (line == null) { this._writeU32(nread_ptr, 0); return E.SUCCESS; }
-         const bytes = new TextEncoder().encode(line);
-         return this._readIntoIovs(bytes, 0, iovs_ptr, iovs_len, nread_ptr);
+         if (!this._pendingInput?.length) {
+            const line = this._stdinFn();
+            if (line == null) { this._writeU32(nread_ptr, 0); return E.SUCCESS; }
+            this._pendingInput = line instanceof Uint8Array ? line : new TextEncoder().encode(line);
+         }
+         const result = this._readIntoIovs(this._pendingInput, 0, iovs_ptr, iovs_len, nread_ptr);
+         this._pendingInput = this._pendingInput.subarray(this._dv().getUint32(nread_ptr, true));
+         return result;
       }
 
       if (slot.kind !== 'file') { this._writeU32(nread_ptr, 0); return E.SUCCESS; }
@@ -399,23 +418,7 @@ export class WASI {
       if (!entry || entry.kind !== 'file') return E.BADF;
       const offset = Number(typeof offset_bigint === 'bigint' ? offset_bigint : BigInt(offset_bigint));
       const iovs = this._readIovs(iovs_ptr, iovs_len);
-      const chunks = [];
-      let total = 0;
-      for (const { buf, len } of iovs) {
-         if (len === 0) continue;
-         chunks.push(this._bytes().slice(buf, buf + len));
-         total += len;
-      }
-      const src = concat(chunks);
-      const newSize = Math.max(entry.data.byteLength, offset + src.byteLength);
-      if (newSize > entry.data.byteLength) {
-         const grown = new Uint8Array(newSize);
-         grown.set(entry.data, 0);
-         entry.data = grown;
-      }
-      entry.data.set(src, offset);
-      entry.mtime_ns = BigInt(Date.now()) * 1_000_000n;
-      this._writeU32(nwritten_ptr, total);
+      this._writeU32(nwritten_ptr, this._writeFile(entry, offset, iovs));
       return E.SUCCESS;
    }
 
@@ -429,6 +432,7 @@ export class WASI {
       if (newSize === entry.data.byteLength) return E.SUCCESS;
       const next = new Uint8Array(newSize);
       next.set(entry.data.subarray(0, Math.min(newSize, entry.data.byteLength)));
+      entry.storage = null;
       entry.data = next;
       entry.mtime_ns = BigInt(Date.now()) * 1_000_000n;
       return E.SUCCESS;
@@ -459,18 +463,23 @@ export class WASI {
          const child = this.fs.get(childPath);
          const nameBytes = enc.encode(name);
          const entrySize = 24 + nameBytes.length; // dirent header is 24 bytes
-         if (written + entrySize > buf_len) break;
-
-         const entryPtr = buf + written;
-         dv.setBigUint64(entryPtr + 0, BigInt(i + 1), true);  // d_next (cookie of next entry)
-         dv.setBigUint64(entryPtr + 8, 0n, true);             // d_ino
-         dv.setUint32(entryPtr + 16, nameBytes.length, true); // d_namlen
-         let ft = FT.UNKNOWN;
-         if (child?.kind === 'file') ft = FT.REG;
-         else if (child?.kind === 'dir') ft = FT.DIR;
-         dv.setUint8(entryPtr + 20, ft);                      // d_type
-         this._writeBytes(entryPtr + 24, nameBytes);
-         written += entrySize;
+         // Preview 1 requires the last entry to be truncated to fill the
+         // buffer. A short read otherwise looks like the end of a directory.
+         const remaining = buf_len - written;
+         if (!remaining) break;
+         const header = remaining < 24 ? new DataView(new ArrayBuffer(24)) : dv;
+         const pos = header === dv ? buf + written : 0;
+         header.setBigUint64(pos, BigInt(i + 1), true);
+         header.setBigUint64(pos + 8, 0n, true);
+         header.setUint32(pos + 16, nameBytes.length, true);
+         const type = child?.kind === 'file' ? FT.REG : child?.kind === 'dir' ? FT.DIR : FT.UNKNOWN;
+         header.setUint8(pos + 20, type);
+         if (remaining < 24) {
+            this._writeBytes(buf + written, new Uint8Array(header.buffer, 0, remaining));
+         } else {
+            this._writeBytes(buf + written + 24, nameBytes.subarray(0, remaining - 24));
+         }
+         written += Math.min(remaining, entrySize);
       }
       this._writeU32(nread_ptr, written);
       return E.SUCCESS;
@@ -486,6 +495,10 @@ export class WASI {
       return normalize(joined);
    }
 
+   _protected(path) {
+      return this._readOnly.some(prefix => path === prefix || path.startsWith(prefix + '/'));
+   }
+
    _path_open(dirfd, dirflags, path_ptr, path_len,
               oflags, rights_base, rights_inheriting, fdflags, newfd_ptr) {
       const path = this._resolvePath(dirfd, path_ptr, path_len);
@@ -495,6 +508,8 @@ export class WASI {
       const excl  = (oflags & O.EXCL)  !== 0;
       const trunc = (oflags & O.TRUNC) !== 0;
       const mustDir = (oflags & O.DIRECTORY) !== 0;
+      const writable = creat || trunc || (BigInt(rights_base) & (1n << 6n)) !== 0n;
+      if (writable && this._protected(path)) return E.PERM;
 
       let entry = this.fs.get(path);
       if (!entry) {
@@ -515,19 +530,10 @@ export class WASI {
       }
 
       if (trunc && entry.kind === 'file') {
+         entry.storage = null;
          entry.data = new Uint8Array(0);
          entry.mtime_ns = BigInt(Date.now()) * 1_000_000n;
       }
-
-      // rights_base bit 6 is FD_READ, bit 7 is FD_WRITE — but many guests
-      // pass maxed-out rights masks. Use fdflags + oflags to infer.
-      //
-      // Simple heuristic: if any write-oflag was set OR rights_base
-      // has FD_WRITE bit, allow write.
-      const FD_WRITE = 1n << 6n;
-      const writable = creat || trunc
-                     || (typeof rights_base === 'bigint' && (rights_base & FD_WRITE) !== 0n)
-                     || (typeof rights_base === 'number' && (BigInt(rights_base) & FD_WRITE) !== 0n);
 
       const fd = this._allocFd();
       this.fds.set(fd, { kind: 'file', path, position: 0, writable });
@@ -546,6 +552,7 @@ export class WASI {
    _path_create_directory(dirfd, path_ptr, path_len) {
       const path = this._resolvePath(dirfd, path_ptr, path_len);
       if (path == null) return E.BADF;
+      if (this._protected(path)) return E.PERM;
       if (this.fs.exists(path)) return E.EXIST;
       this.fs.mkdir(path);
       return E.SUCCESS;
@@ -554,12 +561,14 @@ export class WASI {
    _path_unlink_file(dirfd, path_ptr, path_len) {
       const path = this._resolvePath(dirfd, path_ptr, path_len);
       if (path == null) return E.BADF;
+      if (this._protected(path)) return E.PERM;
       return this.fs.unlink(path) ? E.SUCCESS : E.NOENT;
    }
 
    _path_remove_directory(dirfd, path_ptr, path_len) {
       const path = this._resolvePath(dirfd, path_ptr, path_len);
       if (path == null) return E.BADF;
+      if (this._protected(path)) return E.PERM;
       const e = this.fs.get(path);
       if (!e) return E.NOENT;
       if (e.kind !== 'dir') return E.NOTDIR;
@@ -571,6 +580,7 @@ export class WASI {
       const from = this._resolvePath(fromFd, fp, fl);
       const to   = this._resolvePath(toFd, tp, tl);
       if (from == null || to == null) return E.BADF;
+      if (this._protected(from) || this._protected(to)) return E.PERM;
       return this.fs.rename(from, to) ? E.SUCCESS : E.NOENT;
    }
 

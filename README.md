@@ -2,7 +2,7 @@
 
 **Sandboxed, deterministic compilation in your browser or terminal.** Compile C++ or Rust to WebAssembly locally, even on a machine without LLVM or Rust installed. Clang, rustc, LLD and Binaryen are themselves WebAssembly modules. You can put them in a browser editor, run them offline from the command line or embed them in a native application.
 
-[Download for Mac or Linux](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.3) · [CMake and Cargo](native/DRIVERS.md) · [Browser example](#compile-in-a-browser) · [Verification results](verification/drivers.md)
+[Download for Mac or Linux](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.3) · [CMake and Cargo](native/DRIVERS.md) · [Open the browser editor](https://gofractally.github.io/wasm-toolchain/) · [Verification results](verification/drivers.md)
 
 - **Keep source local.** A browser worker fetches the tools and compiles the source on the user's device. No build server, account or Psibase installation is required.
 - **Isolate each build.** The JavaScript host gives the compiler a fresh in-memory filesystem. It exposes no host directories, network sockets or operating system subprocesses to the compiler.
@@ -38,7 +38,11 @@ For applications linked to a Psibase network use [clpsi](https://github.com/gofr
 
 ## Compile in a browser
 
-### Browser packs
+[Try the browser editor](https://gofractally.github.io/wasm-toolchain/) to build a multi-file C or C++ project, a Rust application with a build script and procedural macro, or your own project ZIP. The editor downloads the selected WebAssembly compiler and matching WASI libraries on demand. Your source stays on your device. For offline use, extract the standalone HTML from the browser release.
+
+See [the browser project API](browser/README.md), [Cargo support](browser/CARGO.md) and [release deployment](browser/PAGES.md). Archived compiler binaries and language packs are release assets and stay out of Git.
+
+### Earlier freestanding browser packs
 
 Download just the pack you need. The optional optimizer works with either language.
 

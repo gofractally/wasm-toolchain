@@ -1,0 +1,17 @@
+{
+  "cpp": {
+    "include/series.h": "#pragma once\n\n#include <stddef.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nvoid fill_series(int *values, size_t count);\n\n#ifdef __cplusplus\n}\n#endif\n",
+    "main.cpp": "#include \"series.h\"\n#include <cstdio>\n#include <numeric>\n#include <string>\n#include <vector>\n\nint main() {\n    std::vector<int> values(6);\n    fill_series(values.data(), values.size());\n    const int sum = std::accumulate(values.begin(), values.end(), 0);\n    const auto message = \"C++20 · \" + std::to_string(values.size()) +\n                         \" samples · sum \" + std::to_string(sum);\n    std::puts(message.c_str());\n}\n",
+    "project.json": "{\n  \"language\": \"cpp\",\n  \"sources\": [\"main.cpp\"],\n  \"includeDirs\": [\"include\"],\n  \"libraries\": [\n    { \"name\": \"series\", \"sources\": [\"src/series.c\"] }\n  ]\n}\n",
+    "src/series.c": "#include \"series.h\"\n\nvoid fill_series(int *values, size_t count) {\n    for (size_t i = 0; i < count; ++i)\n        values[i] = 2 * (int)(i + 1);\n}\n"
+  },
+  "rust": {
+    "Cargo.toml": "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nmake = { path = \"make\" }\nmath = { path = \"math\" }\n\n[build-dependencies]\nmath = { path = \"math\" }\n",
+    "build.rs": "use std::{env, fs, path::PathBuf};\n\nfn main() {\n    let host = env::var(\"HOST\").unwrap();\n    assert_eq!(host, env::var(\"TARGET\").unwrap());\n    let out = PathBuf::from(env::var_os(\"OUT_DIR\").unwrap());\n    let base = math::sum(&[16, 24]);\n    fs::write(out.join(\"generated.rs\"), format!(\"const BASE: u32 = {base};\")).unwrap();\n    println!(\"cargo::rustc-cfg=generated\");\n    println!(\"cargo::rustc-env=BUILD_HOST={host}\");\n}\n",
+    "make/Cargo.toml": "[package]\nname = \"make\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\nproc-macro = true\n\n[dependencies]\nmath = { path = \"../math\" }\n",
+    "make/src/lib.rs": "use proc_macro::TokenStream;\n\n#[proc_macro]\npub fn increment(_: TokenStream) -> TokenStream {\n    assert!(cfg!(all(target_arch = \"wasm32\", target_os = \"wasi\")));\n    math::sum(&[1, 1]).to_string().parse().unwrap()\n}\n",
+    "math/Cargo.toml": "[package]\nname = \"math\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    "math/src/lib.rs": "pub fn sum(values: &[u32]) -> u32 {\n    values.iter().sum()\n}\n",
+    "src/main.rs": "#[cfg(not(generated))]\ncompile_error!(\"The build script must run before compiling the application.\");\n\ninclude!(concat!(env!(\"OUT_DIR\"), \"/generated.rs\"));\n\nfn main() {\n    let values = vec![BASE, make::increment!()];\n    assert_eq!(env!(\"BUILD_HOST\"), \"wasm32-wasip1\");\n    println!(\"{}\", math::sum(&values));\n}\n"
+  }
+}

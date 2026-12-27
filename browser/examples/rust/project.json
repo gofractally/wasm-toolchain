@@ -1,0 +1,20 @@
+{
+  "language": "rust",
+  "root": "app",
+  "crates": {
+    "app": {
+      "source": "src/main.rs",
+      "type": "bin",
+      "dependencies": { "make": "make", "math": "math" },
+      "build": "build.rs",
+      "buildDependencies": { "math": "math" }
+    },
+    "math": { "source": "math/src/lib.rs", "manifestDir": "math" },
+    "make": {
+      "source": "make/src/lib.rs",
+      "manifestDir": "make",
+      "type": "proc-macro",
+      "dependencies": { "math": "math" }
+    }
+  }
+}

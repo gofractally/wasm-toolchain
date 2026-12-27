@@ -8,3 +8,11 @@ __pycache__/
 *.rmeta
 *.tar.*
 *.zip
+
+# Generated browser tool and target packs
+/browser/packs/
+
+# Deployment staging and generated offline page
+_site/
+Wasm-Toolchain.html
+*.bin

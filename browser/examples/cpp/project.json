@@ -1,0 +1,8 @@
+{
+  "language": "cpp",
+  "sources": ["main.cpp"],
+  "includeDirs": ["include"],
+  "libraries": [
+    { "name": "series", "sources": ["src/series.c"] }
+  ]
+}
