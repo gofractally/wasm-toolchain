@@ -1,16 +1,27 @@
-# WebAssembly compiler tools
+# C++ and Rust compilers that run in WebAssembly
 
-Each pack runs locally in a browser worker or Node.js 22.13+. The compilers target WebAssembly. No Psibase account, server, native compiler or npm installation is required to use an extracted pack.
+**Sandboxed, deterministic compilation in your browser or terminal.** Compile C++ or Rust to WebAssembly locally, even on a machine without LLVM or Rust installed. Clang, rustc, LLD and Binaryen are themselves WebAssembly modules. You can put them in a browser editor, run them offline from the command line or embed them in a native application.
 
-| [Release asset](https://github.com/gofractally/wasm-toolchain/releases) | Provides | Scope |
+[Download the compilers](https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1) · [Browser example](#compile-in-a-browser) · [Verification results](https://github.com/gofractally/wasm-toolchain/tree/main/verification)
+
+- **Keep source local.** A browser worker fetches the tools and compiles the source on the user's device. No build server, account or Psibase installation is required.
+- **Isolate each build.** The included host gives the compiler a fresh in-memory filesystem. It exposes no host directories, network sockets or operating system subprocesses to the compiler.
+- **Reproduce a build.** The host verifies tool and library hashes, fixes input paths and uses the same compiler and linker flags across platforms. Both language packs enable link-time optimization.
+- **Check the result yourself.** Each example produced byte-for-byte identical Wasm in Node.js, Chromium and WebKit. The [full application test](https://github.com/gofractally/psisdk/tree/main/verification) also reproduced all 128 files of each Tickets build across macOS, Linux and both browser engines.
+
+## Choose a compiler
+
+Download just the pack you need. The optional optimizer works with either language.
+
+| Download · v0.1.0-rc.1 | Tools | Standalone examples |
 |---|---|---|
-| `wasm-cpp.tar.xz` | Clang and LLD | Freestanding C17 and C++20. No system headers, exceptions or RTTI. |
-| `wasm-rust.tar.xz` | Rust compiler with integrated LLD, core and compiler builtins | Rust 2021, `#![no_std]`, single-file libraries. No host subprocesses. |
-| `wasm-optimizer.tar.xz` | Binaryen wasm-opt | Optimize a linked module using the pinned size-oriented settings. |
+| [C++ and C · 19.7 MiB](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/wasm-cpp.tar.xz) | Clang and LLD 22.1.2 | Freestanding C++20 and C17. No system headers, exceptions or RTTI. |
+| [Rust · 27.5 MiB](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/wasm-rust.tar.xz) | rustc 1.100.0-dev with embedded LLD, `core` and compiler builtins | Single-file Rust 2021 libraries using `#![no_std]`. |
+| [Optimizer · 1.3 MiB](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/wasm-optimizer.tar.xz) | Binaryen 133 | Optimize a linked Wasm module for size. |
 
-## Run a compiler
+## Compile in a terminal
 
-Download the asset and verify it against the release checksums. These commands use a fresh directory and write new files only.
+The released command-line examples use Node.js 22.13+ on macOS and Linux. No npm install is needed. Check your downloads against [SHA256SUMS](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/SHA256SUMS) and run the relevant commands in a fresh directory. Each example exports a function that converts an RGB color to grayscale.
 
 ```sh
 tar -xf wasm-cpp.tar.xz
@@ -28,9 +39,9 @@ node optimizer/tests/check.mjs
 
 Each test checks the shipped binary digests and repeats compilation. The language tests exercise 4,096 inputs, check that the result has no imports and test invalid source diagnostics. A compiler and its matching libraries form a unit. Keep them together.
 
-## Embed the compiler
+## Compile in a browser
 
-Serve the extracted folder from your own HTTPS origin. The API takes source text and returns Wasm bytes and diagnostics. Use a dedicated worker and terminate it on cancellation or timeout. Execution of generated code is up to the caller.
+Serve the extracted folder alongside your application on the same HTTPS origin. The browser needs no local installation. The API takes source text and returns Wasm bytes and diagnostics. Use a dedicated worker and terminate it on cancellation or timeout. Execution of generated code is up to the caller.
 
 ```js
 const worker = new Worker(new URL('./cpp/src/worker.mjs', import.meta.url), { type: 'module' });
@@ -41,13 +52,21 @@ worker.onmessage = ({data}) => {
 worker.postMessage({language:'cpp', source:'extern "C" int answer() {return 42;}'});
 ```
 
+For Rust, use `./rust/src/worker.mjs` with `language: "rust"` and the source from [gray.rs](examples/gray.rs).
+
 The same `compile({language, source})` and `optimize(wasm)` functions are available directly from each corresponding `src/index.mjs`. Each worker accepts one job. Memory, output files and the virtual filesystem are private to the job. Enforce isolation, memory and time budgets separately for untrusted workloads.
+
+## Native hosts and reproducibility
+
+A native host can load the same compiler modules through WASI Preview 1. The output target is WebAssembly. The standalone Rust pack links in-process. Its four `psiserve_process` imports return `ENOSYS` in the [reference host](src/index.mjs).
+
+The [compiler rebuild reports](https://github.com/gofractally/wasm-toolchain/tree/main/verification) cover repeat builds from source on Linux. A [separate experiment with native rustc](https://github.com/gofractally/psisdk/blob/main/verification/native-rust.md) matched the final Tickets Wasm and schema files. Some intermediate Rust archives differed. Pin the compiler, libraries, inputs and build settings when comparing results.
 
 ## Building and verification
 
 Source builds and downstream adaptations live in [build](build). Use `python3 tools/pack.py cpp DIR dist` with a directory containing the two compiler modules. For Rust, supply `rustc.wasm` and one matching rlib and rmeta each for core and compiler_builtins. For the optimizer, supply `wasm-opt.wasm`. The packager fixes file order, ownership, modes and timestamps. The release record identifies the provenance of its inputs. A repeated packaging result alone does not prove compiler bootstrap reproducibility.
 
-See [notices](NOTICE.md) and the license directories in each pack. The host targets WASI Preview 1. The Rust adapter implements unsupported process probes with ENOSYS. Projects needing the Psibase service headers, Cargo dependency graph or test chain use [PsiSDK](https://github.com/gofractally/psisdk).
+See [notices](NOTICE.md) and the license directories in each pack. Projects needing the Psibase service headers, Cargo dependency graph or test chain use [PsiSDK](https://github.com/gofractally/psisdk).
 
 ## Fetch or stage a pinned set
 
