@@ -1,0 +1,41 @@
+# Rust hosted in WebAssembly
+
+This is a downstream port of **rustc 1.100.0-dev**. The compiler itself runs in a WASI Preview 1 host. It includes the WebAssembly LLVM backend and the LLD linker. Its matching target libraries let it compile Rust for `wasm32-wasip1`. The small release pack includes `core` and `compiler_builtins` for single-file `#![no_std]` examples. The full source build additionally produces the standard library and a native development runner.
+
+## Build on Linux
+
+Use an x86-64 GNU/Linux machine with an executable build volume, at least 20 GiB of free disk per build and sufficient memory for your parallelism. Use a path outside Git worktrees with no spaces. Run the following from this repository.
+
+```sh
+JOBS=4 build/rust/bootstrap.sh /tmp/my-rust-build
+ls /tmp/my-rust-build/out/release
+build/rust/smoke.sh /tmp/my-rust-build
+python3 tools/pack.py rust /tmp/my-rust-build/out/release dist
+mkdir /tmp/rust-check
+tar -xf dist/wasm-rust.tar.xz -C /tmp/rust-check
+node /tmp/rust-check/rust/tests/check.mjs
+```
+
+Use a fresh build directory each time. `JOBS` controls compiler and optimizer parallelism. If an interruption occurs after building the runner, resume with `JOBS=4 build/rust/compile.sh /tmp/my-rust-build`. The stage logs are in `build/*.log` under that directory. The raw compiler and complete target sysroot are in `build/toolchain`. The independently installable pack takes only the five files in `out/release`. Avoid mixing these files with different versions of the compiler or libraries. Retain the notices in [licenses](licenses).
+
+The reference Linux environment is Ubuntu 25.10, Clang 20.1.8 (`clang-20` and `clang++-20` for the native runner), GCC/G++ 15.2, GNU binutils 2.45, CMake 3.31.6, Ninja 1.12.1, Python 3.13, and the development headers for zlib, zstd and libxml2. Also install Bash, Git, curl, CA certificates, GNU tar, gzip, xz, coreutils and a native Rust toolchain (tested with 1.100.0). Node 22.13+ is for the release tests. The bootstrap writes inside its own directory and downloads pinned inputs. It does not install system packages.
+
+## Check independent builds
+
+```sh
+JOBS=4 build/rust/reproduce.sh /tmp/rust-reproduction
+```
+
+This constructs separate source trees, LLVM archives, Rust bootstrap compilers, target sysroots and optimized compilers. Only verified upstream downloads are shared. [compare.sh](compare.sh) compares raw compiler bytes, release filenames, checksums and each file. To compare previously completed builds, run `build/rust/compare.sh FIRST_BUILD SECOND_BUILD`. Repeating optimization or packing alone tests a much smaller part of the process.
+
+## Source and bootstrap chain
+
+* The source is [bjorn3/rust at 2aa6abf](https://github.com/bjorn3/rust/tree/2aa6abf53dc8c597d5f9c6e5f195c4080b5a61bf). This branch supplies the Wasmi procedural macro work. The backtrace source is pinned separately.
+* [Psiserve at 65c551f](https://github.com/gofractally/psiserve/tree/65c551f87bdbb4aafb9a18caa41a8614189b82fc/cmake/rust-wasi) provides the rustc WASI host patch, LLVM file output patch, C++ compatibility layer, native Psizam host, and compiler driver. Its runner uses the pinned [arbtrie headers](https://github.com/gofractally/arbtrie/tree/5521ac22228a6694138c9f6d3b2f4a91bd4f8f76).
+* [inputs.sha256](inputs.sha256) lists the exact download URLs and digests for the Rust archives, LLVM 22.1.2 source and native tools, WASI SDK 33, and Binaryen 133. The native LLVM package supplies TableGen, cross-compilation tools and the native bootstrap backend. This recipe builds the target LLVM and LLD libraries from source.
+* [linux.patch](linux.patch) adapts the downstream driver for native static linking and a source archive. It enables compiler and library path remapping, disables incremental compilation, and uses the Rust source's locked dependency graph. The Rust bootstrap obtains the x86-64 beta rustc, Cargo and standard library from the 2026-08-30 entries in [src/stage0](https://github.com/bjorn3/rust/blob/2aa6abf53dc8c597d5f9c6e5f195c4080b5a61bf/src/stage0), which include their SHA-256 checksums. The Cargo lockfiles pin crate archives.
+* [finish.sh](finish.sh) uses native Binaryen 133 with `-Oz --strip-debug --strip-producers`. It rejects embedded build paths, keeps the matching libraries and writes SHA-256 receipts. Build reports with local paths stay outside the release.
+
+[smoke.sh](smoke.sh) runs the pinned procedural macro, process capability and Cargo build-script tests against the raw compiler. It starts with an empty inherited environment, disables Cargo networking and preopens only the test fixtures and a private work area in addition to the compiler runtime's default mounts. The Node check exercises the separately packaged compiler through the portable adapter.
+
+The full development host can grant access to local directories and start helper processes. Limit filesystem preopens and use trusted sources. The portable release handles single-file builds without the native host.

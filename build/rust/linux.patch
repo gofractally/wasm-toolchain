@@ -1,0 +1,71 @@
+--- a/scripts/build-rust-wasm.py
++++ b/scripts/build-rust-wasm.py
+@@ -82,7 +82,8 @@
+             parser.error("LLVM compatibility patch is absent; omit --skip-llvm to apply it and rebuild")
+         subprocess.run([*llvm_patch, "--check", str(patch_file)], check=True)
+         run("llvm-wasi-patch", [*llvm_patch, patch_file], cwd=repo)
+-    common = ["--target=wasm32-wasip1", f"--sysroot={libc}", "-isystem", str(compat),
++    common = ["--target=wasm32-wasip1", f"-ffile-prefix-map={build.parent}=/build",
++              f"--sysroot={libc}", "-isystem", str(compat),
+               "-D_WASI_EMULATED_SIGNAL", "-D_WASI_EMULATED_MMAN", "-fno-exceptions",
+               "-DLLVM_ON_UNIX=1", "-DCLANG_BUILD_STATIC", "-DBYTE_ORDER=1234",
+               "-DLITTLE_ENDIAN=1234", "-DBIG_ENDIAN=4321"]
+@@ -95,8 +96,9 @@
+                "CURL", "HTTPLIB", "ICONV", "ICU", "FFI", "PIC", "PLUGINS", "WARNINGS"]
+         run("llvm-configure", ["cmake", "-S", llvm_source / "llvm", "-B", llvm_build, "-G", "Ninja",
+             f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", "-DCMAKE_BUILD_TYPE=Release",
++            "-DCMAKE_CXX_FLAGS_RELEASE=-Os -DNDEBUG", "-DCMAKE_C_FLAGS_RELEASE=-Os -DNDEBUG",
+             f"-DCMAKE_C_FLAGS={shlex.join(common + resource)}", f"-DCMAKE_CXX_FLAGS={shlex.join(cxx)}",
+-            "-DLLVM_TARGETS_TO_BUILD=WebAssembly", "-DLLVM_ENABLE_PROJECTS=lld",
++            "-DUNIX=ON", "-DLLVM_TARGETS_TO_BUILD=WebAssembly", "-DLLVM_ENABLE_PROJECTS=lld",
+             f"-DLLVM_TABLEGEN={llvm / 'llvm-tblgen'}", "-DLLVM_HOST_TRIPLE=wasm32-wasip1",
+             "-DLLVM_DEFAULT_TARGET_TRIPLE=wasm32-wasip1", "-DLLVM_BUILD_TOOLS=OFF",
+             "-DLLVM_INCLUDE_TESTS=OFF", "-DLLVM_INCLUDE_EXAMPLES=OFF", "-DLLVM_INCLUDE_BENCHMARKS=OFF",
+@@ -109,7 +111,9 @@
+         run("cross-llvm-config", [llvm / "clang++", "-std=c++17",
+             f"-I{llvm_build / 'tools/llvm-config'}", f"-I{llvm_build / 'include'}",
+             f"-I{llvm_source / 'llvm/include'}", llvm_source / "llvm/tools/llvm-config/llvm-config.cpp",
+-            f"-L{llvm.parent / 'lib'}", "-lLLVM", f"-Wl,-rpath,{llvm.parent / 'lib'}",
++            f"-L{llvm.parent / 'lib'}",
++            *shlex.split(capture([str(llvm_config), "--link-static", "--libs",
++                                  "targetparser", "support", "--system-libs"])),
+             "-o", llvm_build / "bin/llvm-config"])
+     if not (llvm_build / "bin/llvm-config").is_file():
+         parser.error("missing cross LLVM configuration executable")
+@@ -126,12 +130,16 @@
+ change-id = 9999999
+ [llvm]
+ download-ci-llvm = false
+-link-shared = true
+-use-libcxx = true
++link-shared = false
++use-libcxx = false
+ [rust]
+ download-rustc = false
+ channel = "dev"
+ debug = false
++debug-assertions = false
++remap-debuginfo = true
++debug-logging = false
++incremental = false
+ debuginfo-level = 0
+ deny-warnings = false
+ codegen-backends = ["llvm"]
+@@ -140,6 +148,8 @@
+ jemalloc = false
+ [build]
+ docs = false
++submodules = false
++locked-deps = true
+ extended = false
+ tools = []
+ jobs = {args.jobs}
+@@ -193,7 +203,7 @@
+         "source_cache": str(build / "source-overlays"),
+         "preopens": [str(path.resolve()) for path in args.preopen], "invocation_log": str(build / "wasm-invocations.jsonl")}
+     (build / "toolchain.json").write_text(json.dumps(toolchain_config, indent=2) + "\n")
+-    receipt = {"rust_revision": capture(["git", "-C", str(source), "rev-parse", "HEAD"]),
++    receipt = {"rust_revision": "2aa6abf53dc8c597d5f9c6e5f195c4080b5a61bf",
+         "rust_patch_sha256": hashlib.sha256((repo / "cmake/rust-wasi/rustc-wasip1.patch").read_bytes()).hexdigest(),
+         "llvm_patch_sha256": hashlib.sha256(patch_file.read_bytes()).hexdigest(),
+         "compiler_sha256": hashlib.sha256(compiler.read_bytes()).hexdigest(), "llvm_version": version,

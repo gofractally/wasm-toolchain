@@ -1,0 +1,6 @@
+7420a7509c56341879ae5deddb2e92ec801bb5812b8425b448569088bb19e171  https://github.com/bjorn3/rust/archive/2aa6abf53dc8c597d5f9c6e5f195c4080b5a61bf.tar.gz
+51fc2a0f549f1f57594c310885c59c2f1ecf86cc13169a0193819fd80bda2ffb  https://github.com/rust-lang/backtrace-rs/archive/d902726a1dcdc1e1c66f73d1162181b5423c645b.tar.gz
+ff32497b6801267ee427bc69cdaeecfb2d19578af8c2a942e864c45215f9a2ac  https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.2/LLVM-22.1.2-Linux-X64.tar.xz
+62f2f13ff25b1bb28ea507888e858212d19aafb65e8e72b4a65ee0629ec4ae0c  https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.2/llvm-project-22.1.2.src.tar.xz
+0ba8b5bfaeb2adf3f29bab5841d76cf5318ab8e1642ea195f88baba1abd47bce  https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-33/wasi-sdk-33.0-x86_64-linux.tar.gz
+2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489  https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz

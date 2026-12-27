@@ -48,3 +48,24 @@ The same `compile({language, source})` and `optimize(wasm)` functions are availa
 Source builds and downstream adaptations live in [build](build). Use `python3 tools/pack.py cpp DIR dist` with a directory containing the two compiler modules. For Rust, supply `rustc.wasm` and one matching rlib and rmeta each for core and compiler_builtins. For the optimizer, supply `wasm-opt.wasm`. The packager fixes file order, ownership, modes and timestamps. The release record identifies the provenance of its inputs. A repeated packaging result alone does not prove compiler bootstrap reproducibility.
 
 See [notices](NOTICE.md) and the license directories in each pack. The host targets WASI Preview 1. The Rust adapter implements unsupported process probes with ENOSYS. Projects needing the Psibase service headers, Cargo dependency graph or test chain use [PsiSDK](https://github.com/gofractally/psisdk).
+
+## Fetch or stage a pinned set
+
+Check out a reviewed release tag of this repository and use Python 3.10+. The installer checks the downloaded archive length and SHA-256 against the tag's `release.json` before extracting. Always use a new destination.
+
+```sh
+python3 install.py cpp rust optimizer --dest compilers
+node compilers/cpp/tests/check.mjs
+node compilers/rust/tests/check.mjs
+node compilers/optimizer/tests/check.mjs
+```
+
+Select only the packs you need. Add `--offline DIR` to check local downloads. Use `python3 install.py cpp rust --pages --dest public/tools` in a site build to stage the runtime and notices alongside your application. Browsers will fetch same-origin files without following a cross-origin release redirect. This repository contains the tools. [PsiSDK](https://github.com/gofractally/psisdk) stages the interactive editor.
+
+## Linux recipes
+
+* [Clang and LLD](build/cpp/README.md) use the WebAssembly backend of LLVM 22.1.2.
+* [Rust](build/rust/README.md) uses the pinned Psiserve WASI port, embedded LLD and matching target libraries.
+* [Binaryen](build/optimizer/README.md) provides a shared optimizer for linked Wasm modules.
+
+Each recipe has a `reproduce.sh` entry point. Compare the raw outputs as well as the optimized modules. The Python installer tests run with `python3 qa/test_install.py`.
