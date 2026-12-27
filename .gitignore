@@ -1,0 +1,10 @@
+.DS_Store
+dist/
+node_modules/
+__pycache__/
+*.pyc
+*.wasm
+*.rlib
+*.rmeta
+*.tar.*
+*.zip
