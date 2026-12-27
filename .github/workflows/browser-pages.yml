@@ -1,8 +1,11 @@
 name: Publish browser compiler demo
 
 on:
-  release:
-    types: [published, edited]
+  # Release events run on a tag. Pages accepts deployments from main.
+  # This follow-up runs on the default branch and reads no job artifacts.
+  workflow_run:
+    workflows: [Check browser release sources]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +17,7 @@ concurrency:
 
 jobs:
   stage:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'release' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
