@@ -2,10 +2,10 @@
 
 **Sandboxed, deterministic compilation in your browser or terminal.** Compile C++ or Rust to WebAssembly locally, even on a machine without LLVM or Rust installed. Clang, rustc, LLD and Binaryen are themselves WebAssembly modules. You can put them in a browser editor, run them offline from the command line or embed them in a native application.
 
-[Download the compilers](https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1) · [Browser example](#compile-in-a-browser) · [Verification results](https://github.com/gofractally/wasm-toolchain/tree/main/verification)
+[Download the compilers](https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1) · [Native Rust runner](https://github.com/gofractally/wasm-toolchain/tree/main/native) · [Browser example](#compile-in-a-browser) · [Verification results](https://github.com/gofractally/wasm-toolchain/tree/main/verification)
 
 - **Keep source local.** A browser worker fetches the tools and compiles the source on the user's device. No build server, account or Psibase installation is required.
-- **Isolate each build.** The included host gives the compiler a fresh in-memory filesystem. It exposes no host directories, network sockets or operating system subprocesses to the compiler.
+- **Isolate each build.** The JavaScript host gives the compiler a fresh in-memory filesystem. It exposes no host directories, network sockets or operating system subprocesses to the compiler.
 - **Reproduce a build.** The host verifies tool and library hashes, fixes input paths and uses the same compiler and linker flags across platforms. Both language packs enable link-time optimization.
 - **Check the result yourself.** Each example produced byte-for-byte identical Wasm in Node.js, Chromium and WebKit. The [full application test](https://github.com/gofractally/psisdk/tree/main/verification) also reproduced all 128 files of each Tickets build across macOS, Linux and both browser engines.
 
@@ -21,7 +21,9 @@ Download just the pack you need. The optional optimizer works with either langua
 
 ## Compile in a terminal
 
-The released command-line examples use Node.js 22.13+ on macOS and Linux. No npm install is needed. Check your downloads against [SHA256SUMS](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/SHA256SUMS) and run the relevant commands in a fresh directory. Each example exports a function that converts an RGB color to grayscale.
+The [native macOS and Linux runner](https://github.com/gofractally/wasm-toolchain/tree/main/native) is available from source. It embeds Wasmtime and caches the compiled tools across launches. Once built, it runs without Node.js or Python.
+
+The examples bundled in the RC1 downloads use Node.js 22.13+. No npm install is needed. Check your downloads against [SHA256SUMS](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/SHA256SUMS) and run the relevant commands in a fresh directory. Each example exports a function that converts an RGB color to grayscale.
 
 ```sh
 tar -xf wasm-cpp.tar.xz

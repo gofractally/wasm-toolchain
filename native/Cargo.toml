@@ -1,0 +1,13 @@
+[package]
+name = "wasm-toolchain"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rustix = { version = "1", features = ["process"] }
+wasmparser = { version = "0.263", default-features = false, features = ["std", "validate", "features"] }
+sha2 = "0.10"
+tempfile = "3"
+wasmtime = { version = "51.0.0", default-features = false, features = ["cache", "gc", "gc-drc", "cranelift", "parallel-compilation", "runtime", "std"] }
+wasmtime-wasi = { version = "51.0.0", default-features = false, features = ["p1"] }
