@@ -1,3 +1,4 @@
+mod driver;
 mod cache;
 mod limits;
 mod meter;
@@ -229,6 +230,7 @@ const USAGE: &str = "wasm-toolchain --tools DIR [OPTIONS] INPUT.{cpp,c,rs,wasm} 
 SIZE is a byte count or an integer with KiB, MiB or GiB suffix. Limits can be used independently.";
 
 fn main() -> Result<()> {
+    if let Some(code) = driver::dispatch()? { std::process::exit(code); }
     let mut args = env::args_os().skip(1).peekable();
     let worker = args.next_if(|a| a == "--build-worker").is_some();
     let mut policy = Policy::default();

@@ -48,3 +48,13 @@ pub const WASM_OPT: Input = Input {
     size: 8833128,
     digest: "6bd192a8a2f93885a60a82160c16c7762a3b0b86a86682074c8339bcb74a8099",
 };
+pub const WASM_AS: Input = Input {
+    file: "binutils/tools/wasm-as.wasm",
+    size: 7992550,
+    digest: "b60b61c2333d111b5f934748254272568c063fa02aa182e7055afbe435f88e04",
+};
+pub const LLVM_AR: Input = Input {
+    file: "binutils/tools/llvm-ar.wasm",
+    size: 3389929,
+    digest: "606fdf6cc45c1b3afaed5c0582cb045a27932f86d1d34ae30c9d3d33f62edde0",
+};

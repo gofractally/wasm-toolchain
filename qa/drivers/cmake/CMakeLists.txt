@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(wasi_driver LANGUAGES CXX)
+add_compile_options(-std=c++20 -mwide-arithmetic -mno-simd128 -fno-exceptions -fno-rtti -ffreestanding -nostdinc)
+add_library(arithmetic STATIC arithmetic.cpp)
+add_executable(sum sum.cpp)
+target_link_libraries(sum PRIVATE arithmetic)
+target_link_options(sum PRIVATE --threads=1 --no-entry --export=sum --strip-all)
+set_target_properties(sum PROPERTIES SUFFIX ".wasm")

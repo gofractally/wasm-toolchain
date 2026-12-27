@@ -2,14 +2,43 @@
 
 **Sandboxed, deterministic compilation in your browser or terminal.** Compile C++ or Rust to WebAssembly locally, even on a machine without LLVM or Rust installed. Clang, rustc, LLD and Binaryen are themselves WebAssembly modules. You can put them in a browser editor, run them offline from the command line or embed them in a native application.
 
-[Download the compilers](https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1) · [Native Rust runner](https://github.com/gofractally/wasm-toolchain/tree/main/native) · [Browser example](#compile-in-a-browser) · [Verification results](https://github.com/gofractally/wasm-toolchain/tree/main/verification)
+[Download for Mac or Linux](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.3) · [CMake and Cargo](native/DRIVERS.md) · [Browser example](#compile-in-a-browser) · [Verification results](verification/drivers.md)
 
 - **Keep source local.** A browser worker fetches the tools and compiles the source on the user's device. No build server, account or Psibase installation is required.
 - **Isolate each build.** The JavaScript host gives the compiler a fresh in-memory filesystem. It exposes no host directories, network sockets or operating system subprocesses to the compiler.
 - **Reproduce a build.** The host verifies tool and library hashes, fixes input paths and uses the same compiler and linker flags across platforms. Both language packs enable link-time optimization.
 - **Check the result yourself.** Each example produced byte-for-byte identical Wasm in Node.js, Chromium and WebKit. The [full application test](https://github.com/gofractally/psisdk/tree/main/verification) also reproduced all 128 files of each Tickets build across macOS, Linux and both browser engines.
 
-## Choose a compiler
+## Compile in a terminal
+
+Choose **one archive**. It includes the native Rust launcher, all six Wasm programs, Rust core libraries, examples and licenses. No Node.js, Python, system compiler or separate Wasmtime installation is needed. Check the [SHA-256 sums](https://github.com/gofractally/wasm-toolchain/releases/download/native-v0.1.0-rc.3/SHA256SUMS) before extracting.
+
+| Native RC 3 | Requirements |
+|---|---|
+| [macOS arm64](https://github.com/gofractally/wasm-toolchain/releases/download/native-v0.1.0-rc.3/wasm-toolchain-macos-arm64.tar.gz) | Apple Silicon. Ad hoc signed, without Apple notarization. |
+| [Linux x86-64](https://github.com/gofractally/wasm-toolchain/releases/download/native-v0.1.0-rc.3/wasm-toolchain-linux-x86_64.tar.gz) | glibc 2.39 or newer and libgcc. |
+
+From the extracted directory, try a freestanding C++ build.
+
+```sh
+kit="$(pwd -P)"
+mkdir demo
+cd demo
+printf '%s\n' 'extern "C" int answer() { return 42; }' > answer.cpp
+"$kit/bin/clang++" --target=wasm32-wasip1 -O2 -nostdinc -nostdlib \
+  -Wl,--no-entry,--export=answer answer.cpp -o answer.wasm
+"$kit/bin/wasm-opt" answer.wasm -Oz -o small.wasm
+```
+
+The **[compiler driver guide](native/DRIVERS.md)** covers clang, clang++, wasm-ld, llvm-ar, llvm-ranlib, rustc, wasm-as and wasm-opt. Pass your own flags, use an external WASI SDK 33 sysroot or keep the compilers resident behind a private Unix socket. The drivers can read and write your working directory. Use them in trusted projects.
+
+For an isolated single-file build, use `"$kit/bin/wasm-toolchain" --tools "$kit/compilers" --sandbox --measure-gas answer.cpp -o measured.wasm`. The [resource controls](native/README.md#resource-budgets) cover memory, scratch space, process CPU time and fuel in this mode.
+
+For applications linked to a Psibase network use [clpsi](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.2). It installs the reviewed SDK matching that network.
+
+## Compile in a browser
+
+### Browser packs
 
 Download just the pack you need. The optional optimizer works with either language.
 
@@ -19,37 +48,7 @@ Download just the pack you need. The optional optimizer works with either langua
 | [Rust · 27.5 MiB](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/wasm-rust.tar.xz) | rustc 1.100.0-dev with embedded LLD, `core` and compiler builtins | Single-file Rust 2021 libraries using `#![no_std]`. |
 | [Optimizer · 1.3 MiB](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/wasm-optimizer.tar.xz) | Binaryen 133 | Optimize a linked Wasm module for size. |
 
-## Compile in a terminal
-
-Download the [native macOS or Linux runner](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.2) and a compiler pack above. The Rust runner embeds Wasmtime, caches compiled tools across launches, and runs without Node.js or Python. Check the release checksums before extracting. From a directory containing the extracted runner and a downloaded C++ pack, try
-
-```sh
-mkdir compilers
-tar xf wasm-cpp.tar.xz -C compilers
-./wasm-toolchain --tools compilers --sandbox --measure-gas compilers/cpp/examples/gray.cpp -o gray.wasm
-```
-
-The [resource controls](native/README.md#resource-budgets) include memory, scratch bytes, process CPU time and a shared compiler fuel budget. Measure your workload locally before setting a hard gas limit.
-
-The examples bundled in the RC1 downloads use Node.js 22.13+. No npm install is needed. Check your downloads against [SHA256SUMS](https://github.com/gofractally/wasm-toolchain/releases/download/v0.1.0-rc.1/SHA256SUMS) and run the relevant commands in a fresh directory. Each example exports a function that converts an RGB color to grayscale.
-
-```sh
-tar -xf wasm-cpp.tar.xz
-node cpp/cli.mjs cpp/examples/gray.cpp -o from-cpp.wasm
-node cpp/tests/check.mjs
-
-tar -xf wasm-rust.tar.xz
-node rust/cli.mjs rust/examples/gray.rs -o from-rust.wasm
-node rust/tests/check.mjs
-
-tar -xf wasm-optimizer.tar.xz
-node optimizer/cli.mjs from-rust.wasm -o optimized.wasm
-node optimizer/tests/check.mjs
-```
-
-Each test checks the shipped binary digests and repeats compilation. The language tests exercise 4,096 inputs, check that the result has no imports and test invalid source diagnostics. A compiler and its matching libraries form a unit. Keep them together.
-
-## Compile in a browser
+### Start a worker
 
 Serve the extracted folder alongside your application on the same HTTPS origin. The browser needs no local installation. The API takes source text and returns Wasm bytes and diagnostics. Use a dedicated worker and terminate it on cancellation or timeout. Execution of generated code is up to the caller.
 
@@ -74,11 +73,11 @@ The [compiler rebuild reports](https://github.com/gofractally/wasm-toolchain/tre
 
 ## Building and verification
 
-Source builds and downstream adaptations live in [build](build). Use `python3 tools/pack.py cpp DIR dist` with a directory containing the two compiler modules. For Rust, supply `rustc.wasm` and one matching rlib and rmeta each for core and compiler_builtins. For the optimizer, supply `wasm-opt.wasm`. The packager fixes file order, ownership, modes and timestamps. The release record identifies the provenance of its inputs. A repeated packaging result alone does not prove compiler bootstrap reproducibility.
+Source builds and downstream adaptations live in [build](build), including [LLVM ar and Binaryen wasm-as](build/binutils). The native kit uses [pack-native.sh](tools/pack-native.sh). The following instructions package the browser modules. Use `python3 tools/pack.py cpp DIR dist` with a directory containing the two compiler modules. For Rust, supply `rustc.wasm` and one matching rlib and rmeta each for core and compiler_builtins. For the optimizer, supply `wasm-opt.wasm`. The packager fixes file order, ownership, modes and timestamps. The release record identifies the provenance of its inputs. A repeated packaging result alone does not prove compiler bootstrap reproducibility.
 
 See [notices](NOTICE.md) and the license directories in each pack. Projects needing the Psibase service headers, Cargo dependency graph or test chain use [PsiSDK](https://github.com/gofractally/psisdk).
 
-## Fetch or stage a pinned set
+## Stage browser packs for a website
 
 Check out a reviewed release tag of this repository and use Python 3.10+. The installer checks the downloaded archive length and SHA-256 against the tag's `release.json` before extracting. Always use a new destination.
 

@@ -1,14 +1,12 @@
-# Native C++ and Rust runner
+# Native C++ and Rust toolchain
 
-This experimental command embeds Wasmtime in Rust and runs the same compiler modules as the [browser examples](../README.md#compile-in-a-browser). It handles freestanding C and C++, single-file `no_std` Rust and Binaryen optimization. It runs offline with the unpacked packs. It needs no Node.js, Python, system compiler or separate Wasmtime installation at runtime.
+Download the [complete kit for Apple Silicon macOS or Linux x86-64](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.3). The **[compiler driver guide](DRIVERS.md)** covers normal compiler arguments, CMake, Cargo, WASI SDK 33 and the optional resident helper. It explains which directories a build can access.
 
-Download the [Apple Silicon or Linux x86-64 runner](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.2) or build it from source. The [RC1 downloads](https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1) contain the compiler modules and JavaScript host. For Cargo profiles, procedural macros, TypeScript and whole Psibase app releases, use the [PsiSDK Rust CLI](https://github.com/gofractally/psisdk).
+The following sections describe the isolated, single-file command. It embeds Wasmtime and runs the same compiler modules as the [browser examples](../README.md#compile-in-a-browser). It handles freestanding C and C++, single-file `no_std` Rust and Binaryen optimization. Resource flags here apply to this command only. For whole Psibase application releases use [clpsi](https://github.com/gofractally/psisdk).
 
 ## Build and run
 
-The Linux release needs glibc 2.39 or newer and libgcc. The Apple Silicon release is ad hoc signed without notarization. The archive contains the executable and [notices](NOTICE.md). For the prebuilt runner set `runner=./wasm-toolchain` and skip the first two lines below.
-
-From the repository root, use Rust 1.100.0 and Cargo to build the launcher once. Keep `Cargo.lock` intact. The example below assumes you have checked the release archive digests and unpacked the packs under `compilers/`. Only the pack for the requested operation is needed.
+From an extracted kit, set `runner=./bin/wasm-toolchain` and skip the first two lines below. To rebuild the launcher from the repository root, use Rust 1.100.0 and Cargo with the checked-in lock. Point `--tools` at the extracted kit's compiler directory.
 
 ```sh
 cargo build --locked --release --manifest-path native/Cargo.toml

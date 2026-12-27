@@ -22,8 +22,8 @@ LLVM_LICENSE = "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5
 # change to src/p1.rs. The vendored tree is the source Cargo actually builds.
 WASI = ("wasmtime-wasi", "51.0.2")
 WASI_REPO = "https://github.com/gofractally/wasm-toolchain"
-WASI_REV = "28357fbf3621a3105c5b144a0bd028deec5a7aed"
-WASI_TREE = "2795b248676425c9afbf025e23765ec90a59830813ec94bd407b5fba5c759635"
+WASI_REV = "272c235e64e8df410252074b05890eee100f7a5c"
+WASI_TREE = "e6b5b922ca5a385cc3403e3928ce2be340357bd46d6468e133a238cf6d6873a9"
 WASI_ARCHIVE = "bb8978b83085c49866e6801e28e4edde0dbd30867688958dfc14314302a066c6"
 
 
@@ -81,7 +81,8 @@ def source_lines(key, checksums):
         return [
             "The Wasmtime Project Developers",
             "gofractally modified src/p1.rs to sort fd_readdir entries by name",
-            "and renumber continuation cookies before pagination.",
+            "and renumber continuation cookies before pagination. It also added",
+            "optional per-invocation file IDs for compiler guests.",
             f"Patched source {WASI_REPO}/tree/{WASI_REV}/native/vendor/wasmtime-wasi",
             f"Patched file inventory SHA-256 {WASI_TREE}",
             f"Original crate {url}",
