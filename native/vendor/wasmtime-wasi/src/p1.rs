@@ -142,6 +142,7 @@ pub struct WasiP1Ctx {
     table: ResourceTable,
     wasi: WasiCtx,
     adapter: WasiP1Adapter,
+    compiler_ids: Option<CompilerFileIds>,
     hostcall_fuel: usize,
 }
 
@@ -151,7 +152,22 @@ impl WasiP1Ctx {
             table: ResourceTable::new(),
             wasi,
             adapter: WasiP1Adapter::new(),
+            compiler_ids: None,
             hostcall_fuel: 0,
+        }
+    }
+
+    /// gofractally extension. Use dense, per-invocation file identities in
+    /// compiler guests so temporary host inode numbers do not affect lookups.
+    /// Enable before instantiating the guest. Existing mappings are preserved.
+    pub fn use_compiler_file_ids(&mut self) {
+        self.compiler_ids.get_or_insert_with(Default::default);
+    }
+
+    fn file_id(&mut self, raw: u64) -> Result<u64, types::Error> {
+        match &mut self.compiler_ids {
+            Some(ids) => ids.get(raw),
+            None => Ok(raw),
         }
     }
 
@@ -1606,7 +1622,7 @@ impl wasi_snapshot_preview1::WasiSnapshotPreview1 for WasiP1Ctx {
                 let ctim = status_change_timestamp.unwrap_or(zero).try_into()?;
                 Ok(types::Filestat {
                     dev: 1,
-                    ino: metadata_hash.lower,
+                    ino: self.file_id(metadata_hash.lower)?,
                     filetype,
                     nlink,
                     size,
@@ -1962,7 +1978,7 @@ impl wasi_snapshot_preview1::WasiSnapshotPreview1 for WasiP1Ctx {
             (
                 types::Dirent {
                     d_next: 1u64,
-                    d_ino: dir_metadata_hash.lower,
+                    d_ino: self.file_id(dir_metadata_hash.lower)?,
                     d_type: types::Filetype::Directory,
                     d_namlen: 1u32,
                 },
@@ -1971,7 +1987,7 @@ impl wasi_snapshot_preview1::WasiSnapshotPreview1 for WasiP1Ctx {
             (
                 types::Dirent {
                     d_next: 2u64,
-                    d_ino: dir_metadata_hash.lower, // NOTE: incorrect, but legacy implementation returns `fd` inode here
+                    d_ino: self.file_id(dir_metadata_hash.lower)?, // NOTE: incorrect, but legacy implementation returns `fd` inode here
                     d_type: types::Filetype::Directory,
                     d_namlen: 2u32,
                 },
@@ -2009,6 +2025,12 @@ impl wasi_snapshot_preview1::WasiSnapshotPreview1 for WasiP1Ctx {
         // cookies after sorting so a short read resumes at the same entry.
         // The two synthetic entries above retain cookies 1 and 2.
         canonicalize_dirents(&mut dir);
+        // Number files in guest-visible order, including across partial reads.
+        if self.compiler_ids.is_some() {
+            for (entry, _) in &mut dir {
+                entry.d_ino = self.file_id(entry.d_ino)?;
+            }
+        }
 
         let mut buf = buf;
         let mut cap = buf_len;
@@ -2091,7 +2113,7 @@ impl wasi_snapshot_preview1::WasiSnapshotPreview1 for WasiP1Ctx {
         let ctim = status_change_timestamp.unwrap_or(zero).try_into()?;
         Ok(types::Filestat {
             dev: 1,
-            ino: metadata_hash.lower,
+            ino: self.file_id(metadata_hash.lower)?,
             filetype,
             nlink,
             size,
@@ -2757,4 +2779,31 @@ fn ordered_directory_cookies_resume_after_dot_entries() {
         cookie = entry.d_next;
     }
     assert_eq!(cookie, 5);
+}
+
+// gofractally change. Preserve the equality of WASI identities across stat,
+// fstat and readdir, including aliases. Never use these IDs to open files.
+#[derive(Default)]
+struct CompilerFileIds(BTreeMap<u64, u64>);
+
+impl CompilerFileIds {
+    fn get(&mut self, raw: u64) -> Result<u64, types::Error> {
+        // Bound per-instance host memory even for a compiler creating many
+        // short-lived files. A full table still resolves existing identities.
+        const LIMIT: usize = 262_144;
+        let next = self.0.len() + 1;
+        match self.0.entry(raw) {
+            btree_map::Entry::Occupied(e) => Ok(*e.get()),
+            btree_map::Entry::Vacant(e) if next <= LIMIT => Ok(*e.insert(next as u64)),
+            _ => Err(types::Errno::Nomem.into()),
+        }
+    }
+}
+
+#[test]
+fn compiler_file_ids_are_local_stable_and_preserve_aliases() {
+    for files in [[101, 77, 101, 500], [0, u64::MAX, 0, 101]] {
+        let mut ids = CompilerFileIds::default();
+        assert_eq!(files.map(|n| ids.get(n).unwrap()), [1, 2, 1, 3]);
+    }
 }
