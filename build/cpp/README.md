@@ -38,6 +38,14 @@ This extracts fresh sources twice in distinct paths, runs two full builds with n
 
 To build offline, set `LLVM_ARCHIVE`, `WASI_ARCHIVE` and `BINARYEN_ARCHIVE` to local copies of the archives listed below and `PSISERVE_SOURCE` to a local root containing `cmake/llvm-wasi`. Every input is still checked. Set `PREPARE_ONLY=1` on `bootstrap.sh` to extract and verify inputs without starting CMake. Run the source build in a disposable environment without access to credentials.
 
+## Repeat just the links
+
+For a faster check of the final link and optimization steps, keep a **trusted** completed build tree and supply a new destination that does not exist. This uses the Ninja link records, object files and archives from that build. It compares both raw links and both optimized binaries. Use the two-build procedure above to include source compilation in the test.
+
+```sh
+python3 build/cpp/relink.py "$PWD/llvm-build" "$PWD/llvm-repeat-link"
+```
+
 ## Source pins
 
 | Input | Reference |
@@ -49,7 +57,7 @@ To build offline, set `LLVM_ARCHIVE`, `WASI_ARCHIVE` and `BINARYEN_ARCHIVE` to l
 | Native TableGen | LLVM 22.1.2, x86-64 Ubuntu |
 | Source time | 2000-01-01 00:00:00 UTC |
 
-[bootstrap.sh](bootstrap.sh) pins all three archives by SHA-256. [psiserve.sha256](psiserve.sha256) pins the Psiserve CMake, WASI compatibility headers and POSIX stubs. This build uses unmodified upstream LLVM source. The Psiserve compatibility layer supplies platform support for the host WASI runtime. [compile.sh](compile.sh) builds the stubs and configures the LLVM projects directly to avoid a separate native LLVM bootstrap. It maps paths into `/sdk`, disables VCS version detection and sets a single-threaded linker. [optimize.sh](optimize.sh) runs the pinned `wasm-opt -Os` explicitly with one worker. The unoptimized links remain at `out/bin/clang-22` and `out/bin/lld`. Both host tools have an 8 MiB stack for template instantiation and link-time optimization. That stack is independent of a compiled application's stack.
+[bootstrap.sh](bootstrap.sh) pins all three archives by SHA-256. [psiserve.sha256](psiserve.sha256) pins the Psiserve CMake, WASI compatibility headers and POSIX stubs. This build uses unmodified upstream LLVM source. The Psiserve compatibility layer supplies platform support for the host WASI runtime. [compile.sh](compile.sh) builds the stubs and configures the LLVM projects directly to avoid a separate native LLVM bootstrap. It maps paths into `/sdk`, disables VCS version detection and sets a single-threaded linker. [optimize.sh](optimize.sh) runs the pinned `wasm-opt -Os` explicitly with one worker per tool. With at least two jobs, the two optimizations run concurrently. The unoptimized links remain at `out/bin/clang-22` and `out/bin/lld`. Both host tools have an 8 MiB stack for template instantiation and link-time optimization. That stack is independent of a compiled application's stack.
 
 ### From the original Psiserve build
 

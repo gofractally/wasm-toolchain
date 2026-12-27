@@ -1,0 +1,117 @@
+{
+  "host": "Ubuntu 25.10 x86_64",
+  "python": "3.13.7",
+  "cmake": "cmake version 3.31.6",
+  "ninja": "1.12.1",
+  "runs": [
+    {
+      "jobs": 2,
+      "ninjaBuildMs": 501084,
+      "ninjaBuildTasks": 226,
+      "ninjaCompatRelinkMs": 14851,
+      "results": {
+        "linuxRaw": {
+          "bytes": 8577387,
+          "sha256": "4ded758ad6f1e98b924cbcdc8eef920d9a44c6dd1e3f5edbe2aaf1a5d9b76915"
+        },
+        "linux": {
+          "bytes": 8833065,
+          "sha256": "6e70d184e38161674fee3d25f27f8009808f883aa5cd3659f61d6bacd67236d7"
+        },
+        "compatibleRaw": {
+          "bytes": 8577450,
+          "sha256": "435e9f59b6c07f0d15ecc2ca06bc4e53167ee9742f3d1edb3d433a080a718b0a"
+        },
+        "compatibleBeforeRemap": {
+          "bytes": 8833128,
+          "sha256": "d3b22c27a091562c02ce2c8e5d6e4db51a6d416731ed9d3818bff70046b2e4d3"
+        },
+        "compatible": {
+          "bytes": 8833128,
+          "sha256": "6bd192a8a2f93885a60a82160c16c7762a3b0b86a86682074c8339bcb74a8099"
+        }
+      }
+    },
+    {
+      "jobs": 3,
+      "ninjaBuildMs": 386349,
+      "ninjaBuildTasks": 226,
+      "ninjaCompatRelinkMs": 18277,
+      "results": {
+        "linuxRaw": {
+          "bytes": 8577387,
+          "sha256": "4ded758ad6f1e98b924cbcdc8eef920d9a44c6dd1e3f5edbe2aaf1a5d9b76915"
+        },
+        "linux": {
+          "bytes": 8833065,
+          "sha256": "6e70d184e38161674fee3d25f27f8009808f883aa5cd3659f61d6bacd67236d7"
+        },
+        "compatibleRaw": {
+          "bytes": 8577450,
+          "sha256": "435e9f59b6c07f0d15ecc2ca06bc4e53167ee9742f3d1edb3d433a080a718b0a"
+        },
+        "compatibleBeforeRemap": {
+          "bytes": 8833128,
+          "sha256": "d3b22c27a091562c02ce2c8e5d6e4db51a6d416731ed9d3818bff70046b2e4d3"
+        },
+        "compatible": {
+          "bytes": 8833128,
+          "sha256": "6bd192a8a2f93885a60a82160c16c7762a3b0b86a86682074c8339bcb74a8099"
+        }
+      }
+    }
+  ],
+  "verification": {
+    "target": "Binaryen 133",
+    "method": "Two independent source extractions and CMake/Ninja builds in different roots using the same verified Linux SDK and native Binaryen. For each, relink with the pinned portable libc++abi from the WASI SDK 33 arm64-macos archive. Apply the two-site fixed-width source-path remap. Compare both independent files at each stage with cmp. Compare both PsiDE-compatible files with the local reference.",
+    "browserAndNode": "Reoptimize the published Rust and C++ Tickets Wasm modules separately and compare against native Binaryen 133. These are optimizer checks, not application builds.",
+    "compatible": {
+      "optimizerSha256": "6bd192a8a2f93885a60a82160c16c7762a3b0b86a86682074c8339bcb74a8099",
+      "native": "wasm-opt version 133",
+      "cases": {
+        "rust": {
+          "inputBytes": 279880,
+          "outputBytes": 278080,
+          "inputSha256": "b120af8371279fd9da95d55c7d589815b6e825835df27f609cd57429649c3ce0",
+          "optimizedSha256": "1a19f130f7dd51d9923a4939e45fe560de6cc6d4781abe4ce4acbf206ee4a068",
+          "nativeMatch": true,
+          "chromium": "159.0.8154.6",
+          "webkit": "27.2"
+        },
+        "cpp": {
+          "inputBytes": 170542,
+          "outputBytes": 169269,
+          "inputSha256": "83e5b91b6ea7d65ae861c73d83eb170507625bd7e8a70ce1cc1f979b515d3c25",
+          "optimizedSha256": "5cc513b01dfda095f51a57ea901087f0f70c0a5c11796bfaf3d3e38624129e7c",
+          "nativeMatch": true,
+          "chromium": "159.0.8154.6",
+          "webkit": "27.2"
+        }
+      }
+    },
+    "linux": {
+      "optimizerSha256": "6e70d184e38161674fee3d25f27f8009808f883aa5cd3659f61d6bacd67236d7",
+      "native": "wasm-opt version 133",
+      "cases": {
+        "rust": {
+          "inputBytes": 279880,
+          "outputBytes": 278080,
+          "inputSha256": "b120af8371279fd9da95d55c7d589815b6e825835df27f609cd57429649c3ce0",
+          "optimizedSha256": "1a19f130f7dd51d9923a4939e45fe560de6cc6d4781abe4ce4acbf206ee4a068",
+          "nativeMatch": true,
+          "chromium": "159.0.8154.6",
+          "webkit": "27.2"
+        },
+        "cpp": {
+          "inputBytes": 170542,
+          "outputBytes": 169269,
+          "inputSha256": "83e5b91b6ea7d65ae861c73d83eb170507625bd7e8a70ce1cc1f979b515d3c25",
+          "optimizedSha256": "5cc513b01dfda095f51a57ea901087f0f70c0a5c11796bfaf3d3e38624129e7c",
+          "nativeMatch": true,
+          "chromium": "159.0.8154.6",
+          "webkit": "27.2"
+        }
+      }
+    }
+  }
+}

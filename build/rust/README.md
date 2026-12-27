@@ -39,3 +39,17 @@ This constructs separate source trees, LLVM archives, Rust bootstrap compilers, 
 [smoke.sh](smoke.sh) runs the pinned procedural macro, process capability and Cargo build-script tests against the raw compiler. It starts with an empty inherited environment, disables Cargo networking and preopens only the test fixtures and a private work area in addition to the compiler runtime's default mounts. The Node check exercises the separately packaged compiler through the portable adapter.
 
 The full development host can grant access to local directories and start helper processes. Limit filesystem preopens and use trusted sources. The portable release handles single-file builds without the native host.
+
+## Historical comparison
+
+The earlier development SDK used a compiler built on Apple Silicon. A Linux run of the pinned native Binaryen command below reproduced that SDK's optimized compiler from the existing raw compiler. This checks the optimizer across platforms. The new Linux source recipe changes the LLVM build settings and remaps local paths, so it has its own compiler and library digests.
+
+```sh
+BINARYEN_CORES=1 SOURCE_DATE_EPOCH=946684800 TZ=UTC LC_ALL=C \
+  binaryen/bin/wasm-opt -Oz --strip-debug --strip-producers mac-input.wasm -o mac-rebuilt-a.wasm
+```
+
+| Historical input or result | Bytes | SHA-256 |
+|---|---:|---|
+| Compiler before Binaryen | 168,187,616 | `d4cb5dcf4604916ee928018ae2e362e042537469a9c5129a25aa2bf8e1ec1e0c` |
+| Optimized compiler | 92,891,818 | `8b57a1067fe79fa4533efb9a7963fe5354bffb334265a38af2445703986867c4` |
