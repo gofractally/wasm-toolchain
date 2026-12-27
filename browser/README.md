@@ -1,5 +1,11 @@
 # Wasm Toolchain for browsers
 
+## Use the hosted editor
+
+[Open the editor](https://gofractally.github.io/wasm-toolchain/). Select **Build** to fetch the compiler and libraries for that project. The first C++ example needs 48.5 MiB of compressed files and the Rust example needs 54.6 MiB. The bar shows the current file’s compressed bytes and percentage. The clock shows elapsed build time. Verification and compilation show an animated bar.
+
+**Cancel build** or **Esc** aborts the active download and stops the worker. You can switch projects directly during a build or run. The editor keeps each project’s edits in the tab. Select **Build** to start the newly selected project. After five seconds without data the editor reports the wait. After 45 seconds without data it stops the request and offers **Retry build**. A retry starts a new build and can reuse files in the browser’s HTTP cache.
+
 ## Open the standalone file
 
 Open `Wasm-Toolchain.html` in a desktop browser. Both language packs and the compiler worker are embedded. The file works with networking disabled. It needs no installed SDK, package manager, Python, native linker, extension or local server. The target is single-threaded `wasm32-wasip1`.
@@ -9,7 +15,7 @@ Open `Wasm-Toolchain.html` in a desktop browser. Both language packs and the com
 3. Use **Attach SDK** only if the manifest declares a separate SDK. Build a command, a library or a module with application-specific imports. Download the resulting `app.wasm` or `libapp.rlib`. Only WASI commands with `_start` and supported imports run in the workspace.
 4. Use **Save project** to save edits before closing. The SDK remains a separate file. The page does not save projects to a server or to permanent browser storage.
 
-A recent 64-bit browser with WebAssembly, Web Crypto, gzip decompression streams and workers is required. Browser memory use depends on project size. Use **Stop** to terminate a build or a running application. A compiler can exhaust a tab's resources. Use trusted projects and SDKs. Each build receives the provided project files and the selected SDK. Commands run separately with a fresh filesystem. The included WASI implementation covers compiler and example requirements, including files, standard input and output. It does not provide sockets or arbitrary OS processes.
+A recent 64-bit browser with WebAssembly, Web Crypto, gzip decompression streams and workers is required. Browser memory use depends on project size. Use **Cancel build** or **Stop** to terminate the current task. A compiler can exhaust a tab's resources. Use trusted projects and SDKs. Each build receives the provided project files and the selected SDK. Commands run separately with a fresh filesystem. The included WASI implementation covers compiler and example requirements, including files, standard input and output. It does not provide sockets or arbitrary OS processes.
 
 ## Language support
 
@@ -80,7 +86,8 @@ node --test tests/browser-cargo.mjs
 node tests/browser-runtime.mjs
 node tests/browser-cpp.mjs
 node tests/browser-rust.mjs
+node tests/browser-download.mjs chromium
 node tests/browser-offline.mjs Wasm-Toolchain.html chromium
 ```
 
-The last test requires Playwright Core and its installed browser executable. It loads the file with networking disabled, checks downloads, runs the programs, modifies the build script, rebuilds and cancels a build. Use `webkit` or `firefox` in place of `chromium` to test those engines. The source tree includes smol-toml 1.9.1 and fflate 0.8.4 under `browser/vendor/` with their license files.
+The last two tests require Playwright Core and its installed browser executable. The download test uses a local HTTP server to simulate slow and failed transfers and verifies that cancellation closes the stream. The offline test loads the file with networking disabled, checks downloads, runs the programs, modifies the build script, rebuilds and cancels a build. Use `webkit` or `firefox` in place of `chromium` to test those engines. The source tree includes smol-toml 1.9.1 and fflate 0.8.4 under `browser/vendor/` with their license files.

@@ -21,7 +21,25 @@ button:disabled{opacity:.45;cursor:default}
 [hidden]{display:none!important}
 #build{background:var(--accent);color:#0b2924;border-color:var(--accent);font-weight:650;padding-inline:19px}
 #build:hover{background:#a7f8db}
-#stop{color:#ffb4a1}#openSdk{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stop{background:#35252a;border-color:#815047;color:#ffbcaa;font-weight:600}
+#stop:hover{background:#482e31}
+#project{max-width:min(320px,90vw);text-overflow:ellipsis}
+#activity{flex:none;padding:12px 18px 11px;background:#121e28;border-bottom:1px solid var(--line)}
+#activity .flex{gap:12px;min-height:18px}
+#phase{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:550}
+#detail{font:12px var(--mono);font-variant-numeric:tabular-nums;color:var(--accent);white-space:nowrap}
+#retry{font-size:12px;min-height:26px;color:var(--accent);padding:3px 10px;flex:none}
+#progress{display:block;width:100%;height:5px;margin-top:10px;border:0;appearance:none;border-radius:8px;overflow:hidden;background:#2b414b;accent-color:var(--accent)}
+#progress::-webkit-progress-bar{background:#2b414b}
+#progress::-webkit-progress-value{background:var(--accent)}
+#progress::-moz-progress-bar{background:var(--accent)}
+#progress:indeterminate{background:linear-gradient(90deg,#2b414b 15%,#6fe5bf 47%,#2b414b 80%) 0 0/200% 100%;animation:pulse 1.7s linear infinite}
+#progress:indeterminate::-webkit-progress-bar{background:transparent}
+#progress:indeterminate::-moz-progress-bar{background:transparent}
+@keyframes pulse{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){#progress:indeterminate{animation:none}}
+@media(max-width:800px){#activity{padding:8px 10px}#activity .flex{gap:4px;flex-wrap:wrap}#phase{flex-basis:100%;font-size:12px}#detail{font-size:11px}#progress{margin-top:6px}}
+#openSdk{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{min-height:0;display:grid;grid-template-columns:clamp(200px,20vw,320px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(168px,27vh,380px)}
 aside{background:var(--pane);grid-row:1/3;border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
 .bar{border-bottom:1px solid var(--line);height:43px;padding:0 16px;color:var(--muted);font-size:13px;flex:none}
@@ -65,13 +83,13 @@ code{color:var(--accent)}
 <button id="guide">Quick guide</button>
 </header>
 <nav aria-label="Project">
-<select id="project" aria-label="Current project"></select>
+<select id="project" aria-label="Current project" title="Switching projects cancels the active build or run"></select>
 <button id="open">Open ZIP</button><button id="folder" class="wide">Open folder</button>
 <button id="save">Save project</button>
 <button id="openSdk" title="Choose a separate SDK ZIP">Attach SDK</button>
 <button id="clearSdk" hidden aria-label="Detach SDK">×</button>
 <span class="spacer"></span>
-<button id="stop" hidden>Stop</button>
+<button id="stop" title="Cancel current task (Esc)" hidden>Cancel build</button>
 <button id="build" title="Build project (Ctrl or Command + Enter)">Build</button>
 <button id="run" disabled>▷ Run</button>
 <button id="download" disabled>Download</button>
@@ -90,15 +108,20 @@ code{color:var(--accent)}
 </section>
 <section id="terminal">
 <div class="bar"><button id="log" aria-pressed="true">Build log</button><button id="output" aria-pressed="false">Output</button><span class="spacer"></span><input id="stdin" placeholder="Standard input" aria-label="Standard input"></div>
+<div id="activity" hidden>
+<div class="flex"><span id="phase"></span><span id="detail"></span><button id="retry" hidden>Retry build</button></div>
+<progress id="progress" aria-labelledby="phase" aria-describedby="detail"></progress>
+</div>
 <pre id="console" tabindex="0"></pre>
 </section>
 </main>
-<footer><i class="dot"></i><span id="status" role="status">Ready</span><span id="size"></span><span class="wide">⌘ / Ctrl + Enter to build</span></footer>
+<footer><i class="dot"></i><span id="status" role="status">Opening editor…</span><span id="size"></span><span class="wide">⌘ / Ctrl + Enter to build</span></footer>
 <dialog id="help"><div class="flex"><h2>Build in your browser</h2><span class="spacer"></span><button id="closeHelp">Close</button></div>
 <p>Choose an example, edit the files, then select <strong>Build</strong>. Run a command with optional standard input or download the compiled file. A reactor or service requires its own host.</p>
 <p>Open a folder or ZIP with <code>Cargo.toml</code> or <code>project.json</code> at the root. Rust dependencies must be local or vendored with a lockfile. Build scripts and macros run in Wasm. They cannot launch native programs.</p>
 <p>Use <strong>Attach SDK</strong> for a project that declares <code>"sdk": true</code> or an SDK checksum. The SDK files appear under <code>sdk/</code> during the build.</p>
-<p>Save your project ZIP before closing. Edits stay in this tab. Large builds need desktop memory. Use Stop to terminate a worker.</p>
+<p>Save your project ZIP before closing. Edits stay in this tab. Large builds need desktop memory.</p>
+<p>The progress bar tracks the current file. Use <strong>Cancel build</strong> or press <strong>Esc</strong> to stop. Switching projects cancels the active build or run and keeps your edits. Select <strong>Build</strong> to start the new project.</p>
 <button id="licenses">Download licenses</button>
 </dialog>
 <input hidden type="file" accept=".zip" id="archive">

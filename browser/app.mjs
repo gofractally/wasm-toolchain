@@ -1,12 +1,12 @@
 import {readZip,writeZip} from './archive.mjs';
-import {projectPath} from './runtime.mjs';
+import {projectPath,fetchPack} from './runtime.mjs';
 const $ = id=>document.getElementById(id);
 const embedded = !!$('worker-source');
 const workerUrl = embedded ? URL.createObjectURL(new Blob([$('worker-source').textContent],
   {type:'text/javascript'})) : new URL('./worker.mjs',import.meta.url);
 const decode = new TextDecoder('utf8',{fatal:true});
 const projects = [];
-let current, selected, binary, result, worker, sdk, tab='log';
+let current, selected, binary, result, job, sdk, tab='log';
 const logs = {log:'',output:''};
 const src=$('source');
 
@@ -23,25 +23,81 @@ function show(which) {
 function log(s) {logs.log+=s+'\n';show('log');}
 function fail(error) {message('Error',true);log(error.message || String(error));}
 function invalidate() {
+  $('activity').hidden=true;
+  $('retry').hidden=true;
   result=null;
   $('size').textContent='';
   $('run').disabled=$('download').disabled=true;
   $('download').textContent='Download';
   message('Ready');
 }
+const packLabels={
+  'cpp-sysroot':'C++ standard library','rust-sysroot':'Rust standard library',
+  clang:'Clang compiler',rustc:'Rust compiler','llvm-ar':'LLVM archiver',
+  'wasm-ld':'WebAssembly linker','wasm-opt':'WebAssembly optimizer','wasm-as':'WebAssembly assembler',
+};
+const mib=n=>(n/1048576).toFixed(1);
 function busy(active) {
-  for(const id of ['project','open','folder','save','openSdk','clearSdk','add','remove','build'])
+  // Keep the project picker usable while a worker is running. Imports and
+  // initial setup have no worker and must finish before editing the project.
+  $('project').disabled=active&&!job;
+  for(const id of ['open','folder','save','openSdk','clearSdk','add','remove','build'])
     $(id).disabled=active;
   $('run').disabled=active||!result?.canRun;
   $('download').disabled=active||!result;
-  $('stop').hidden=!active;
+  $('stop').hidden=!job;
+  $('build').hidden=!!job;
   src.readOnly=active||binary;
 }
-function cancel() {
-  if(!worker)return;
-  worker.terminate();
-  worker=null;
+function activity(title) {
+  $('activity').hidden=false;
+  $('retry').hidden=true;
+  $('progress').hidden=false;
+  $('progress').removeAttribute('value');
+  $('phase').textContent=$('phase').title=title;
+  $('phase').className='';
+  $('detail').textContent='';
+  message(title);
+}
+function retry(message,action,label='Retry build') {
+  fail(Error(message));
+  $('activity').hidden=false;
+  $('phase').textContent=$('phase').title=message;
+  $('phase').className='bad';
+  $('detail').textContent='';
+  $('progress').hidden=true;
+  $('retry').textContent=label;
+  $('retry').onclick=action;
+  $('retry').hidden=false;
+}
+function renderProgress() {
+  const now=performance.now();
+  const elapsed=Math.floor((now-job.started)/1000);
+  const clock=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
+  const transfer=job.transfer;
+  if (!transfer) {
+    $('detail').textContent=clock;
+    return;
+  }
+  const {loaded,total,lastByte}=transfer;
+  const percent=Math.floor(100*loaded/total);
+  $('progress').max=total;
+  $('progress').value=loaded;
+  const waiting=now-lastByte>5000?'Waiting for data · ':'';
+  $('detail').textContent=waiting+mib(loaded)+' / '+mib(total)+' MiB · '+percent+'% · '+clock;
+}
+function finish(task) {
+  if (task!==job) return;
+  job=null;
+  clearInterval(task.timer);
+  task.controller.abort();
+  task.handle.terminate();
+  $('activity').hidden=true;
   busy(false);
+}
+function cancel() {
+  if(!job)return;
+  finish(job);
   message('Stopped');
   log('Stopped by user.');
 }
@@ -69,7 +125,7 @@ function loadFile(name) {
     binary=true;
     src.value='Binary or large file · '+data.length.toLocaleString()+' bytes';
   }
-  src.readOnly=!!worker||binary;
+  src.readOnly=!!job||binary;
   src.scrollTop=src.scrollLeft=0;
   lineNumbers();
   position();
@@ -91,6 +147,7 @@ function fileList() {
   $('files').replaceChildren(items);
 }
 function choose(index) {
+  cancel();
   current=projects[index];
   $('project').value=String(index);
   const names=Object.keys(current.files);
@@ -112,7 +169,7 @@ function add(name,files) {
   return index;
 }
 function edited() {
-  if (!selected||binary||worker)return;
+  if (!selected||binary||job)return;
   current.files[selected]=src.value;
   invalidate();lineNumbers();position();
 }
@@ -127,7 +184,10 @@ src.onkeydown=e=>{
 };
 document.addEventListener('selectionchange',position);
 document.onkeydown=e=>{
-  if(!worker && (e.metaKey||e.ctrlKey) && e.key==='Enter') {
+  if(job && e.key==='Escape' && !$('help').open) {
+    e.preventDefault();cancel();return;
+  }
+  if(!job && (e.metaKey||e.ctrlKey) && e.key==='Enter') {
     e.preventDefault();$('build').click();
   }
 };
@@ -212,47 +272,87 @@ function readPack(name) {
   for(let i=0;i<data.length;i++)bytes[i]=data.charCodeAt(i);
   return bytes;
 }
-async function launch(data,complete) {
-  const start=performance.now();
-  const handle=new Worker(workerUrl,embedded?{}:{type:'module'});
-  worker=handle;busy(true);
-  function done(){
-    handle.terminate();worker=null;busy(false);
+async function sendPack(task,name) {
+  const label=packLabels[name]||name;
+  let pack;
+  if (embedded) {
+    activity('Reading '+label);
+    pack=readPack(name);
+  } else {
+    activity('Downloading '+label);
+    pack=await fetchPack(name,{
+      signal:task.controller.signal,
+      onBytes(loaded,total) {
+        if (job!==task) return;
+        task.transfer={loaded,total,lastByte:performance.now()};
+        if (!loaded || loaded===total) renderProgress();
+      },
+    });
   }
-  handle.onerror=e=>{done();fail(Error(e.message||'Worker error'));};
+  if(job!==task)return;
+  task.transfer=null;
+  activity('Verifying and preparing '+label);
+  task.handle.postMessage({name,pack},[pack.buffer]);
+}
+async function launch(data,complete) {
+  const running=data.operation==='run';
+  let handle;
+  try {
+    handle=new Worker(workerUrl,embedded?{}:{type:'module'});
+  } catch(error) {
+    fail(error);return;
+  }
+  const task={handle,controller:new AbortController(),started:performance.now()};
+  job=task;
+  $('stop').textContent=running?'Stop':'Cancel build';
+  busy(true);
+  activity(running?'Running':data.options?.sdk?'Reading SDK':'Starting compiler');
+  renderProgress();
+  task.timer=setInterval(renderProgress,150);
+  function failed(error,canRetry=false) {
+    if(job!==task)return;
+    finish(task);
+    if(canRetry)retry(error.message,()=>$('build').click());
+    else fail(error);
+  }
+  handle.onerror=e=>failed(Error(e.message||'Worker error'));
+  handle.onmessageerror=()=>failed(Error('Could not read the worker response'));
   handle.onmessage=({data})=>{
-    if(worker!==handle)return;
+    if(job!==task)return;
     try {
       if(data.request) {
-        const pack=readPack(data.request);
-        handle.postMessage({name:data.request,pack},[pack.buffer]);
+        sendPack(task,data.request).catch(error=>failed(error,!embedded));
+      } else if(data.prepared) {
+        activity(task.stage || 'Preparing build');
       } else if(data.progress) {
-        message(data.progress);log(data.progress);
+        if (!data.progress.startsWith('Loading ')) task.stage=data.progress;
+        activity(data.progress);log(data.progress);
       } else {
-        if(data.error)throw Error(data.error);
-        complete(data,((performance.now()-start)/1000).toFixed(2));
-        done();
+        if(data.error) {
+          failed(Error(data.error),!embedded && /^Integrity check failed for /.test(data.error));
+          return;
+        }
+        complete(data,((performance.now()-task.started)/1000).toFixed(2));
+        finish(task);
       }
-    } catch(error) {done();fail(error);}
+    } catch(error) {failed(error);}
   };
   try {
     // File-backed Blob reads in a file: worker fail in offline WebKit.
-    // Read the explicitly selected SDK in the page, transfer only its bytes.
     const transfer=[];
     if (data.options?.sdk) {
       const bytes=new Uint8Array(await data.options.sdk.arrayBuffer());
-      if (worker!==handle) return;
+      if (job!==task) return;
       data.options.sdk=bytes;
       transfer.push(bytes.buffer);
     }
-    handle.postMessage({...data,embedded},transfer);
-  } catch(error) { if(worker===handle){done();fail(error);} }
+    handle.postMessage({...data,providePacks:!running},transfer);
+  } catch(error) {failed(error);}
 }
 $('build').onclick=()=>{
   invalidate();
   logs.log=logs.output='';
   log('Building '+current.name);
-  message('Starting compiler');
   launch({files:current.files,options:{sdk}},(data,elapsed)=>{
     result=data;
     if(data.diagnostics?.length)log(data.diagnostics.join('\n'));
@@ -283,12 +383,22 @@ $('run').onclick=()=>{
 
 async function start() {
   busy(true);
+  activity('Opening examples');
   try {
-    const examples=embedded?JSON.parse($('examples').textContent):await (await fetch('./examples.json')).json();
+    let examples;
+    if(embedded) examples=JSON.parse($('examples').textContent);
+    else {
+      const response=await fetch('./examples.json',{signal:AbortSignal.timeout(30000)});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      examples=await response.json();
+    }
     add('C++ · Static library',examples.cpp);
     add('Rust · Cargo project',examples.rust);
     choose(0);
-  } catch(error){fail(error);}finally{busy(false);}
+    busy(false);
+  } catch(error) {
+    retry('Could not load examples. '+error.message,start,'Retry');
+  }
 }
 start();
 $('licenses').onclick=async()=>save('licenses.zip',embedded?readPack('licenses'):

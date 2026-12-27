@@ -4,11 +4,50 @@ import {MemFS, normalize} from '../src/fs.mjs';
 import {WASI, ExitError} from '../src/wasi.mjs';
 import {packs} from './pack-index.mjs';
 
-async function fetchPack(name) {
-  const response = await fetch(new URL('./packs/'+name+'.bin',import.meta.url),
-    {credentials:'omit', redirect:'error'});
-  if (!response.ok) throw Error('Missing language pack '+name+' ('+response.status+')');
-  return new Uint8Array(await response.arrayBuffer());
+// The editor owns the request signal so it can cancel a pending response even
+// while terminating the compiler worker. The pinned size is available before
+// the server responds, including on servers that omit Content-Length.
+export async function fetchPack(name,{signal,onBytes,idleMs=45000}={}) {
+  if (!Object.hasOwn(packs,name)) throw Error('Unknown compiler input '+name);
+  const total = packs[name].bytes;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  let timer, timedOut = false;
+  function watch() {
+    clearTimeout(timer);
+    timer = setTimeout(()=>{timedOut=true;cancel();},idleMs);
+  }
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort',cancel,{once:true});
+  try {
+    onBytes?.(0,total);
+    watch();
+    const response = await fetch(new URL('./packs/'+name+'.bin',import.meta.url),
+      {credentials:'omit',redirect:'error',signal:controller.signal});
+    if (!response.ok) throw Error('HTTP '+response.status);
+    const reader = response.body.getReader();
+    const data = new Uint8Array(total);
+    let offset = 0;
+    for (;;) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      if (offset+value.length>total) throw Error('Unexpected extra bytes');
+      data.set(value,offset);
+      offset += value.length;
+      watch();
+      onBytes?.(offset,total);
+    }
+    if (offset!==total) throw Error('Incomplete download');
+    return data;
+  } catch (error) {
+    cancel();
+    signal?.throwIfAborted();
+    const why = timedOut ? 'No data received for '+idleMs/1000+' seconds' : error.message;
+    throw Error('Could not download '+name+'. '+why+'.');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort',cancel);
+  }
 }
 const hex = bytes => Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
 
@@ -37,12 +76,15 @@ async function unpack(name,load) {
 }
 
 const caches = new WeakMap();
-async function asset(name,{loadPack=fetchPack,onProgress}={}) {
+async function asset(name,{loadPack=fetchPack,onProgress,onPackReady}={}) {
   if (!caches.has(loadPack)) caches.set(loadPack,new Map());
   const cache = caches.get(loadPack);
   if (!cache.has(name)) {
     onProgress?.('Loading '+name);
     cache.set(name,unpack(name,loadPack).catch(error=>{cache.delete(name); throw error;}));
+    const ready=await cache.get(name);
+    onPackReady?.(name);
+    return ready;
   }
   return cache.get(name);
 }
