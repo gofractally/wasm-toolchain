@@ -38,7 +38,9 @@ def pack(kind,inputs,dest):
         if not notices.exists() or not list(notices.rglob('*')): raise RuntimeError('Missing notices')
         shutil.copytree(notices,root/'licenses')
         files=[p.relative_to(tmp).as_posix() for p in root.rglob('*') if p.is_file()]
-        print(json.dumps(archive(Path(tmp),files,dest/('wasm-'+kind+'.tar.xz'))))
+        record = archive(Path(tmp),files,dest/('wasm-'+kind+'.tar.xz'))
+        write_json(dest/(kind+'.json'),record)
+        print(json.dumps(record))
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('kind',choices=['cpp','rust','optimizer'])

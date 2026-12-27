@@ -69,3 +69,12 @@ Select only the packs you need. Add `--offline DIR` to check local downloads. Us
 * [Binaryen](build/optimizer/README.md) provides a shared optimizer for linked Wasm modules.
 
 Each recipe has a `reproduce.sh` entry point. Compare the raw outputs as well as the optimized modules. The Python installer tests run with `python3 qa/test_install.py`.
+
+For maintainers, the optional browser regression test uses Playwright Core and an installed Chromium or WebKit. It serves a loopback site under a project subdirectory, runs each staged pack in a worker and compares the binary produced in the browser to Node.
+
+```sh
+node qa/browser.cjs compilers cpp rust optimizer
+BROWSER=webkit node qa/browser.cjs compilers cpp rust optimizer
+```
+
+`PLAYWRIGHT_CORE`, `CHROME` and `WEBKIT` may point to local installations. No browser is installed by this command. After packing each tool in a clean output directory, run `python3 tools/record.py TAG dist` with the candidate version in place of TAG. Review the resulting metadata before creating a release.
