@@ -1,0 +1,92 @@
+{
+  "compiler": "LLVM Clang and LLD 22.1.2",
+  "target": "wasm32-wasip1",
+  "host": {
+    "os": "Ubuntu 26.04",
+    "arch": "x86_64",
+    "packages": [
+      "clang-tools-22=1:22.1.2-1ubuntu1",
+      "cmake=4.2.3-2ubuntu2",
+      "llvm-22=1:22.1.2-1ubuntu1",
+      "ninja-build=1.13.2-1"
+    ]
+  },
+  "source": {
+    "archiveSha256": {
+      "llvm.tar.xz": "62f2f13ff25b1bb28ea507888e858212d19aafb65e8e72b4a65ee0629ec4ae0c",
+      "wasi.tar.gz": "0ba8b5bfaeb2adf3f29bab5841d76cf5318ab8e1642ea195f88baba1abd47bce",
+      "binaryen.tar.gz": "2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489"
+    },
+    "psiserve": "e86784e6d7a5085419a10713dea3cdd98804536c",
+    "wasiSdk": 33,
+    "binaryen": 133
+  },
+  "comparison": {
+    "sourceBuilds": 2,
+    "additionalRelinks": 1,
+    "separateBuildRoots": true,
+    "sharedObjectCache": false,
+    "staticArchivesCompared": 102,
+    "rawLinksIdentical": true,
+    "optimizedOutputsIdentical": true,
+    "stackBytes": 8388608,
+    "buildPathCheck": "passed"
+  },
+  "timing": {
+    "first": {
+      "compilerJobs": 10,
+      "toRawLinkSeconds": 1011,
+      "toOptimizedPairSeconds": 1469
+    },
+    "second": {
+      "compilerJobs": 8,
+      "toRawLinkSeconds": 1182,
+      "toOptimizedPairSeconds": 1454
+    }
+  },
+  "notes": [
+    "Same host, two independent source extractions. First build resumed after extracting the upstream libunwind headers. The second included them at configure time.",
+    "No ambient wasm-opt on the first link. The second link and additional relink disabled implicit discovery explicitly. Each optimization used Binaryen 133 -Os with one worker per tool."
+  ],
+  "outputs": {
+    "clang.wasm": {
+      "bytes": 45315603,
+      "sha256": "0cda841425f6881dadd5ec6fa08b78b2723ada24899959601f4a2819ddcfdf2f",
+      "beforeOptimization": {
+        "bytes": 91519060,
+        "sha256": "2fd1e3dc45efabbda44c175dc7eac0908890492e5a602796d858ca1764e2387e"
+      }
+    },
+    "wasm-ld.wasm": {
+      "bytes": 25084028,
+      "sha256": "259aace4f92e118c9d274b933500f6b35bc7e5a23433bde0eccdfa564060b7c4",
+      "beforeOptimization": {
+        "bytes": 57393254,
+        "sha256": "5db23997f7cc5a629e0f5ea8c359e1f6d4cb6810c3088049d178e12ddb9f29d5"
+      }
+    }
+  },
+  "checks": {
+    "freestanding": {
+      "grayTestCasesPerLanguage": 4096,
+      "languages": [
+        "C",
+        "C++"
+      ],
+      "repeatCompile": true,
+      "syntaxErrorsRejected": true,
+      "constexprTemplatePassed": true,
+      "grayWasmSha256": "b13c40baa90afe299a4328b6d0d329ac350eff360f3f4295e50c1f3b348b32de"
+    },
+    "psiSdkCppService": {
+      "fixture": "Venue",
+      "releaseSha256": "4537a0a352311fee57a9af40682211d784a320f08b84f30dfa368a2369ad535a",
+      "releaseBytes": 15234,
+      "matchesPreviousMacRelease": true,
+      "testChainExecutionPassed": true,
+      "boostAndGeneratedHeadersPassed": true,
+      "cacheChecksPassed": true,
+      "debugNote": "Debug producer metadata differs from the previous Mac compiler. Executable sections and resolved DWARF except for the producer matched."
+    }
+  }
+}
