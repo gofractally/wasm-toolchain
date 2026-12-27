@@ -1420,7 +1420,7 @@ dependencies = [
 
 [[package]]
 name = "wasm-toolchain"
-version = "0.1.0"
+version = "0.1.0-rc.2"
 dependencies = [
  "anyhow",
  "libc",
@@ -1683,8 +1683,6 @@ dependencies = [
 [[package]]
 name = "wasmtime-wasi"
 version = "51.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb8978b83085c49866e6801e28e4edde0dbd30867688958dfc14314302a066c6"
 dependencies = [
  "async-trait",
  "bitflags",

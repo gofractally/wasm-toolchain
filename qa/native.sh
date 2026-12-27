@@ -76,6 +76,16 @@ gas=$(sed -n 's/^build=1 gas_used=\([0-9]*\) .*/\1/p' "$work/stats")
 cmp "$work/exact.wasm" "$work/cold.wasm"
 reject 'wasm-ld: compiler gas limit exhausted' --gas-limit "$((gas - 1))" "$cpp"
 
+# Same fixtures on both release architectures. An engine or compiler update
+# needs a new cross-host measurement before changing these baselines.
+test "$gas" = 62470957
+"$bin" --tools "$packs" --measure-gas "$packs/rust/examples/gray.rs" -o "$work/metered-rust.wasm" 2>"$work/stats"
+grep -q 'gas_used=119432099 ' "$work/stats"
+cmp "$work/rust.wasm" "$work/metered-rust.wasm"
+"$bin" --tools "$packs" --measure-gas "$work/rust.wasm" -o "$work/metered-opt.wasm" 2>"$work/stats"
+grep -q 'gas_used=3910124 ' "$work/stats"
+cmp "$work/optimized.wasm" "$work/metered-opt.wasm"
+
 reject 'memory limit exceeded' --max-mem 1KiB "$cpp"
 reject 'CPU time limit exceeded' --max-cpu 1 --no-cache "$cpp"
 reject 'disk limit exceeded' --max-disk 1MiB "$packs/rust/examples/gray.rs"

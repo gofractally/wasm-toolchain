@@ -21,7 +21,7 @@ Download just the pack you need. The optional optimizer works with either langua
 
 ## Compile in a terminal
 
-Download the [native macOS or Linux runner](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.1) and a compiler pack above. The Rust runner embeds Wasmtime, caches compiled tools across launches, and runs without Node.js or Python. Check the release checksums before extracting. From a directory containing the extracted runner and a downloaded C++ pack, try
+Download the [native macOS or Linux runner](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.2) and a compiler pack above. The Rust runner embeds Wasmtime, caches compiled tools across launches, and runs without Node.js or Python. Check the release checksums before extracting. From a directory containing the extracted runner and a downloaded C++ pack, try
 
 ```sh
 mkdir compilers

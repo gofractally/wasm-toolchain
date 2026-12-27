@@ -1,6 +1,6 @@
 [package]
 name = "wasm-toolchain"
-version = "0.1.0"
+version = "0.1.0-rc.2"
 edition = "2024"
 publish = false
 
@@ -12,4 +12,4 @@ wasmparser = { version = "0.263", default-features = false, features = ["std", "
 sha2 = "0.10"
 tempfile = "3"
 wasmtime = { version = "51.0.0", default-features = false, features = ["cache", "call-hook", "gc", "gc-drc", "cranelift", "parallel-compilation", "runtime", "std"] }
-wasmtime-wasi = { version = "51.0.0", default-features = false, features = ["p1"] }
+wasmtime-wasi = { version = "=51.0.2", path = "vendor/wasmtime-wasi", default-features = false, features = ["p1"] }

@@ -98,12 +98,9 @@ impl Plan {
         cache: Option<wasmtime::Cache>,
         metered: bool,
     ) -> Result<Self> {
-        let mut config = wasmtime::Config::new();
+        let mut config = compiler_config(metered);
         // Binaryen 133 uses Wasm exceptions.
-        config
-            .wasm_exceptions(true)
-            .consume_fuel(metered)
-            .cache(cache);
+        config.wasm_exceptions(true).cache(cache);
         let engine = Engine::new(&config)?;
         let mut linker: Linker<Job> = Linker::new(&engine);
         p1::add_to_linker_sync(&mut linker, |job| &mut job.wasi)?;
@@ -371,5 +368,32 @@ fn main() -> Result<()> {
     staged.write_all(&wasm)?;
     staged.persist_noclobber(output)?;
     println!("{} {} bytes", output.display(), wasm.len());
+    Ok(())
+}
+
+// Wasmtime 51 can initialize active data segments using an image mapping
+// instead of memory.init. Only the latter is charged fuel. Require the same
+// initialization path on all metered hosts, including hard-cap-only runs.
+fn compiler_config(metered: bool) -> wasmtime::Config {
+    let mut config = wasmtime::Config::new();
+    config.consume_fuel(metered).memory_init_cow(!metered);
+    config
+}
+
+#[test]
+fn metering_charges_active_data_before_start() -> wasmtime::Result<()> {
+    let engine = wasmtime::Engine::new(&compiler_config(true))?;
+    // (module (memory 1) (data (i32.const 0) "test"))
+    let module = wasmtime::Module::from_binary(
+        &engine,
+        &[
+            0, 97, 115, 109, 1, 0, 0, 0, 5, 3, 1, 0, 1, 11, 10, 1, 0, 65, 0, 11, 4, 116, 101, 115,
+            116,
+        ],
+    )?;
+    let mut store = wasmtime::Store::new(&engine, ());
+    store.set_fuel(100)?;
+    wasmtime::Instance::new(&mut store, &module, &[])?;
+    assert_eq!(100 - store.get_fuel()?, 6);
     Ok(())
 }

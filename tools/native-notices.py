@@ -18,6 +18,14 @@ LICENSE = re.compile(r"^(?:UNLICENSE|LICEN[CS]E|NOTICE|COPYING|COPYRIGHT|PATENTS
 # is identical to the Wasmtime workspace's Apache-2.0 WITH LLVM-exception text.
 LLVM_LICENSE = "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
 
+# The Wasmtime Project Developers' wasmtime-wasi crate with one downstream
+# change to src/p1.rs. The vendored tree is the source Cargo actually builds.
+WASI = ("wasmtime-wasi", "51.0.2")
+WASI_REPO = "https://github.com/gofractally/wasm-toolchain"
+WASI_REV = "28357fbf3621a3105c5b144a0bd028deec5a7aed"
+WASI_TREE = "2795b248676425c9afbf025e23765ec90a59830813ec94bd407b5fba5c759635"
+WASI_ARCHIVE = "bb8978b83085c49866e6801e28e4edde0dbd30867688958dfc14314302a066c6"
+
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -38,7 +46,7 @@ def target_packages(target, offline):
         key = (p["name"], "v" + p["version"])
         if key in selected:
             selected.remove(key)
-            if p["source"]:
+            if p["source"] or (p["name"], p["version"]) == WASI:
                 yield p
             elif p["name"] != "wasm-toolchain":
                 raise ValueError(f"Review local dependency {key}")
@@ -46,7 +54,48 @@ def target_packages(target, offline):
         raise ValueError(f"Unresolved dependencies: {sorted(selected)}")
 
 
-def crate_texts(p, checksum):
+def wasi_license(p):
+    root = Path(p["manifest_path"]).parent
+    if p["source"] is not None or root != NATIVE / "vendor/wasmtime-wasi":
+        raise ValueError("Expected the local wasmtime-wasi source")
+    if p["license"] != "Apache-2.0 WITH LLVM-exception":
+        raise ValueError("Review wasmtime-wasi licensing")
+    # Hash the complete checked-out crate, including its original LICENSE.
+    # Paths are relative to the crate root, sorted, with sha256sum formatting.
+    files = {}
+    for path in root.rglob("*"):
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise ValueError(f"Unexpected file type in wasmtime-wasi: {path}")
+        if path.is_file():
+            files[path.relative_to(root).as_posix()] = sha(path.read_bytes())
+    manifest = "".join(f"{files[name]}  {name}\n" for name in sorted(files))
+    if sha(manifest.encode()) != WASI_TREE:
+        raise ValueError("Review the modified wasmtime-wasi source and its notices")
+    return (root / "LICENSE").read_text(encoding="utf8")
+
+
+def source_lines(key, checksums):
+    name, version = key
+    url = f"https://static.crates.io/crates/{name}/{name}-{version}.crate"
+    if key == WASI:
+        return [
+            "The Wasmtime Project Developers",
+            "gofractally modified src/p1.rs to sort fd_readdir entries by name",
+            "and renumber continuation cookies before pagination.",
+            f"Patched source {WASI_REPO}/tree/{WASI_REV}/native/vendor/wasmtime-wasi",
+            f"Patched file inventory SHA-256 {WASI_TREE}",
+            f"Original crate {url}",
+            f"Original archive SHA-256 {WASI_ARCHIVE}",
+        ]
+    return [url, "SHA-256 " + checksums[key]]
+
+
+def crate_texts(p, checksums):
+    key = (p["name"], p["version"])
+    if key == WASI:
+        yield wasi_license(p)
+        return
+    checksum = checksums[key]
     root = Path(p["manifest_path"]).parent
     archive = root.parents[2] / "cache" / root.parent.name / (root.name + ".crate")
     if sha(archive.read_bytes()) != checksum:
@@ -89,6 +138,8 @@ def main():
                  for p in tomllib.loads(lock.decode())["package"] if "checksum" in p}
     crates = {(p["name"], p["version"]): p
               for target in targets for p in target_packages(target, offline)}
+    if WASI not in crates:
+        raise ValueError("Review the wasmtime-wasi source pin")
     rust = command("rustc", "--version").strip()
     docs = Path(command("rustc", "--print", "sysroot").strip()) / "share/doc/rust"
     texts = {}
@@ -105,7 +156,7 @@ def main():
         f"Cargo.lock SHA-256: {sha(lock)}", rust,
         "The inventory includes build dependencies and supplementary notices.",
         "License choices and attribution remain with each upstream project.",
-        "Each source URL below provides the exact unmodified Cargo source archive.",
+        "The wasmtime-wasi entry identifies both the original crate and our modified source.",
         "The unmodified MPL-2.0 source for option-ext is available at its URL below.",
         "The bundled Zstandard C library uses its BSD licensing option.",
         "", "Cargo sources and notice references", "",
@@ -114,7 +165,7 @@ def main():
     llvm = None
     for key, package in sorted(crates.items()):
         refs = set()
-        for text in crate_texts(package, checksums[key]):
+        for text in crate_texts(package, checksums):
             ref = add(text)
             refs.add(ref)
             if sha(text.encode()) == LLVM_LICENSE:
@@ -129,10 +180,9 @@ def main():
                 notices.add(llvm)
         if not notices:
             raise ValueError(f"Review missing attribution for {name} {version}")
-        url = f"https://static.crates.io/crates/{name}/{name}-{version}.crate"
         ids = ", ".join(map(str, sorted(notices)))
         lines.extend([f"{name} {version}   {package['license']}   [{ids}]",
-                      url, "SHA-256 " + checksums[key], ""])
+                      *source_lines(key, checksums), ""])
     lines.append("Notice texts")
     for text, i in texts.items():
         lines.extend(["", f"---------- [{i}] ----------", text])

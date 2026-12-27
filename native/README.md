@@ -2,7 +2,7 @@
 
 This experimental command embeds Wasmtime in Rust and runs the same compiler modules as the [browser examples](../README.md#compile-in-a-browser). It handles freestanding C and C++, single-file `no_std` Rust and Binaryen optimization. It runs offline with the unpacked packs. It needs no Node.js, Python, system compiler or separate Wasmtime installation at runtime.
 
-Download the [Apple Silicon or Linux x86-64 runner](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.1) or build it from source. The [RC1 downloads](https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1) contain the compiler modules and JavaScript host. For Cargo profiles, procedural macros, TypeScript and whole Psibase app releases, use the [PsiSDK Rust CLI](https://github.com/gofractally/psisdk).
+Download the [Apple Silicon or Linux x86-64 runner](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.2) or build it from source. The [RC1 downloads](https://github.com/gofractally/wasm-toolchain/releases/tag/v0.1.0-rc.1) contain the compiler modules and JavaScript host. For Cargo profiles, procedural macros, TypeScript and whole Psibase app releases, use the [PsiSDK Rust CLI](https://github.com/gofractally/psisdk).
 
 ## Build and run
 
@@ -53,6 +53,8 @@ Use `--sandbox` to set three defaults at once. Each limit also works individuall
 | `--gas-limit N` | Cap fuel per build and enable reporting | Unlimited |
 
 Limits are positive integers. Sizes accept bytes or a suffix such as `KiB`, `MiB` or `GiB`. Gas is a 64-bit unsigned count. Read `gas_used` on stderr before picking a cap for your project. A C++ build spends one balance across Clang and LLD. Each `--repeat` starts with a fresh gas balance. Fuel excludes native JIT compilation, host filesystem calls and output validation. It depends on the compiler inputs and Wasmtime version and has no chain fee attached.
+
+The RC2 runner uses the same explicit Wasm memory initialization on macOS and Linux when measuring or enforcing fuel. This includes the cost of loading active data segments. RC1 could map initial memory directly on Linux and charge for a page-aligned copy on macOS. The [shared WASI implementation](vendor/README.md) sorts directory entries before Rust scans dependencies. Its continuation cookies follow that order even with a small read buffer. Measure again before reusing an RC1 budget. Host calls may still influence the program path. Use these limits to control compilation, never as a network consensus fee.
 
 CPU, memory or disk limits run the compiler in a separate worker. The supervising process owns the temporary directory and publishes the output only after the worker succeeds. CPU time is enforced using the OS limit and a monitor. A 10 ms monitor samples the process peak RSS, so allocations can briefly exceed the limit. Wasm allocation and growth are checked synchronously.
 
