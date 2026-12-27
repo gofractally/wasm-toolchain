@@ -2005,6 +2005,11 @@ impl wasi_snapshot_preview1::WasiSnapshotPreview1 for WasiP1Ctx {
             ))
         }
 
+        // gofractally change: expose a stable order to the compiler. Reassign
+        // cookies after sorting so a short read resumes at the same entry.
+        // The two synthetic entries above retain cookies 1 and 2.
+        canonicalize_dirents(&mut dir);
+
         let mut buf = buf;
         let mut cap = buf_len;
         let mut dirent = vec![0; types::Dirent::guest_size() as usize];
@@ -2715,4 +2720,41 @@ impl<T: 'static> ResourceExt<T> for Resource<T> {
     fn borrowed(&self) -> Resource<T> {
         Resource::new_borrow(self.rep())
     }
+}
+
+// gofractally change for reproducible compiler inputs on different filesystems.
+fn canonicalize_dirents(dir: &mut [(types::Dirent, String)]) {
+    dir.sort_unstable_by(|a, b| a.1.cmp(&b.1));
+    for (index, (entry, _)) in dir.iter_mut().enumerate() {
+        entry.d_next = index as u64 + 3;
+    }
+}
+
+#[test]
+fn ordered_directory_cookies_resume_after_dot_entries() {
+    let mut dir: Vec<_> = ["z", "a", "B"]
+        .into_iter()
+        .enumerate()
+        .map(|(index, name)| {
+            (
+                types::Dirent {
+                    d_next: index as u64 + 3,
+                    d_ino: index as u64 + 42,
+                    d_type: types::Filetype::RegularFile,
+                    d_namlen: 1,
+                },
+                name.to_owned(),
+            )
+        })
+        .collect();
+    canonicalize_dirents(&mut dir);
+    let mut cookie = 2u64;
+    for (name, ino) in [("B", 44), ("a", 43), ("z", 42)] {
+        let (entry, actual_name) = &dir[cookie as usize - 2];
+        assert_eq!(actual_name, name);
+        assert_eq!(entry.d_ino, ino);
+        assert_eq!(entry.d_next, cookie + 1);
+        cookie = entry.d_next;
+    }
+    assert_eq!(cookie, 5);
 }
