@@ -18,7 +18,7 @@ node /tmp/rust-check/rust/tests/check.mjs
 
 Use a fresh build directory each time. `JOBS` controls compiler and optimizer parallelism. If an interruption occurs after building the runner, resume with `JOBS=4 build/rust/compile.sh /tmp/my-rust-build`. The stage logs are in `build/*.log` under that directory. The raw compiler and complete target sysroot are in `build/toolchain`. The independently installable pack takes only the five files in `out/release`. Avoid mixing these files with different versions of the compiler or libraries. Retain the notices in [licenses](licenses).
 
-The reference Linux environment is Ubuntu 25.10, Clang 20.1.8 (`clang-20` and `clang++-20` for the native runner), GCC/G++ 15.2, GNU binutils 2.45, CMake 3.31.6, Ninja 1.12.1, Python 3.13, and the development headers for zlib, zstd and libxml2. Also install Bash, Git, curl, CA certificates, GNU tar, gzip, xz, coreutils and a native Rust toolchain (tested with 1.100.0). Node 22.13+ is for the release tests. The bootstrap writes inside its own directory and downloads pinned inputs. It does not install system packages.
+The reference Linux environment is Ubuntu 25.10, Clang 20.1.8 (`clang-20` and `clang++-20` for the native runner), GCC/G++ 15.2, GNU binutils 2.45, CMake 3.31.6, Ninja 1.12.1, Python 3.13, and the development headers for zlib, zstd and libxml2. Also install Bash, Git, curl, CA certificates, GNU tar, gzip, xz, coreutils, diffutils and a native Rust toolchain (tested with 1.100.0). Node 22.13+ is for the release tests. The bootstrap writes inside its own directory and downloads pinned inputs. It does not install system packages.
 
 ## Check independent builds
 
@@ -26,7 +26,7 @@ The reference Linux environment is Ubuntu 25.10, Clang 20.1.8 (`clang-20` and `c
 JOBS=4 build/rust/reproduce.sh /tmp/rust-reproduction
 ```
 
-This constructs separate source trees, LLVM archives, Rust bootstrap compilers, target sysroots and optimized compilers. Only verified upstream downloads are shared. [compare.sh](compare.sh) compares raw compiler bytes, release filenames, checksums and each file. To compare previously completed builds, run `build/rust/compare.sh FIRST_BUILD SECOND_BUILD`. Repeating optimization or packing alone tests a much smaller part of the process.
+This constructs separate source trees, LLVM archives, Rust bootstrap compilers, target sysroots and optimized compilers. Only verified upstream downloads are shared. [compare.sh](compare.sh) compares raw compiler bytes, the complete target sysroot, release filenames, checksums and each file. To compare previously completed builds, run `build/rust/compare.sh FIRST_BUILD SECOND_BUILD`. Repeating optimization or packing alone tests a much smaller part of the process.
 
 ## Source and bootstrap chain
 
@@ -53,3 +53,24 @@ BINARYEN_CORES=1 SOURCE_DATE_EPOCH=946684800 TZ=UTC LC_ALL=C \
 |---|---:|---|
 | Compiler before Binaryen | 168,187,616 | `d4cb5dcf4604916ee928018ae2e362e042537469a9c5129a25aa2bf8e1ec1e0c` |
 | Optimized compiler | 92,891,818 | `8b57a1067fe79fa4533efb9a7963fe5354bffb334265a38af2445703986867c4` |
+
+## Linux reference and host comparison
+
+Two Linux builds on the same machine using independent paths reproduced the raw compiler and all 301 target sysroot files byte for byte. All 1,984 LLVM object files, 111 LLVM archives and the native stage1 rustc also matched. This result covers the tested Linux environment.
+
+The resulting five-file Linux reference set has [these SHA-256 digests](reference.sha256). The raw compiler before Binaryen is 135,115,389 bytes at SHA-256 `59e0cc00c4278db5be98c45af694d52c259e3dccc375b38708f66657920a7d22`. The optimized compiler is 65,944,016 bytes. To verify an unpackaged build from the repository root, run the following commands.
+
+```sh
+pins=$PWD/build/rust/reference.sha256
+(cd /tmp/my-rust-build/out/release && sha256sum --check "$pins")
+build/rust/compare-hosts.sh /tmp/my-rust-build
+```
+
+[compare-hosts.sh](compare-hosts.sh) measures a different question from source reproducibility. It tests whether the native Linux stage1 rustc and the WASI stage2 rustc produce the same application. Both are Rust 1.100.0-dev using LLVM 22.1.2, the same target libraries, the same codegen flags, a remapped directory, and a single linker thread. The native driver calls the same LLD 22.1.2 WebAssembly API that is built into the WASI compiler. The test checks the ordinary object files and the stripped, LTO-linked modules byte for byte.
+
+| Program | Matching object bytes | Matching linked bytes | Linked SHA-256 |
+|---|---:|---:|---|
+| [Gray](../../examples/gray.rs) | 392 | 89 | `a4c22fdc8eae58e533eb0d682544ac828aaba1eef4cb502bdb356b83852a61ec` |
+| [Generic pricing](generic.rs) | 1,025 | 539 | `68e19cd81714c238cae881fe6d92f75c83e2ecd56ccafa82c7e912b7513dd4d0` |
+
+The intermediate LLVM bitcode differed in both tests. The native LLVM package recorded its Git revision in its producer string, while the WASI backend built from a source archive recorded only the version. The native files were 40 bytes larger. The disassembled IR matched byte for byte. A shared object cache should include the compiler build identity. These two freestanding tests establish agreement for the examples only. Rebuild and compare actual release artifacts before substituting a different compiler.

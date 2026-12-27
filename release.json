@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "packs": {
+    "cpp": {
+      "bytes": 20705004,
+      "expanded": 70660917,
+      "files": 41,
+      "name": "wasm-cpp.tar.xz",
+      "sha256": "357a48f352331c9977981f1c8fb07a85b903c36c27dce58b53163b3265b04e24"
+    },
+    "optimizer": {
+      "bytes": 1388860,
+      "expanded": 9027464,
+      "files": 36,
+      "name": "wasm-optimizer.tar.xz",
+      "sha256": "e0faa117247598121ec4b36831cfed50a876e207442e494bcb79c46855f2ca86"
+    },
+    "rust": {
+      "bytes": 28844624,
+      "expanded": 116948769,
+      "files": 62,
+      "name": "wasm-rust.tar.xz",
+      "sha256": "fb7f908cf0695a51923e40244c510e3f34e882f250ed3f0064b0a89e7acf7678"
+    }
+  },
+  "repository": "gofractally/wasm-toolchain",
+  "tag": "v0.1.0-rc.1"
+}

@@ -58,7 +58,7 @@ unpack rust/library/backtrace d902726a1dcdc1e1c66f73d1162181b5423c645b.tar.gz
 mkdir host
 tar --no-same-owner --strip-components=1 -C host -xf inputs/LLVM-22.1.2-Linux-X64.tar.xz \
     LLVM-22.1.2-Linux-X64/{include,lib} \
-    LLVM-22.1.2-Linux-X64/bin/{clang,clang++,clang-22,lld,wasm-ld,llvm-ar,llvm-ranlib,llvm-config,llvm-tblgen,llvm-nm,llvm-objcopy,llvm-readobj,llvm-strip}
+    LLVM-22.1.2-Linux-X64/bin/{clang,clang++,clang-22,lld,wasm-ld,llvm-ar,llvm-ranlib,llvm-config,llvm-dis,llvm-tblgen,llvm-nm,llvm-objcopy,llvm-readobj,llvm-strip}
 unpack sdk wasi-sdk-33.0-x86_64-linux.tar.gz
 unpack binaryen binaryen-version_133-x86_64-linux.tar.gz
 mkdir llvm

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check both raw rustc and the five release files.
+# Compare the raw compiler, complete target sysroot and five release files.
 set -euo pipefail
 [[ $# == 2 ]] || { echo "Usage: $0 FIRST_BUILD SECOND_BUILD" >&2; exit 2; }
 a=$(realpath -e "$1")
@@ -13,6 +13,7 @@ compare() {
     cmp -- "$a/$1" "$b/$1"
 }
 compare build/toolchain/bin/rustc.wasm
+diff -qr --no-dereference "$a/build/toolchain/lib" "$b/build/toolchain/lib"
 compare out/release.sha256
 for work in "$a" "$b"; do
     (cd "$work/out/release" && sha256sum --check ../release.sha256)
