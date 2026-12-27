@@ -1,0 +1,123 @@
+{
+  "format": 1,
+  "scope": "Two independent source builds in different directories on one Linux machine, using the same pinned downloads.",
+  "environment": {
+    "os": "Ubuntu 25.10",
+    "architecture": "x86_64",
+    "rustc": "1.100.0-dev",
+    "llvm": "22.1.2",
+    "lld": "22.1.2",
+    "wasiSdk": "33.0",
+    "binaryen": "133",
+    "nativeRunnerClang": "20.1.8",
+    "cmake": "3.31.6",
+    "ninja": "1.12.1",
+    "python": "3.13.7",
+    "sourceDateEpoch": 946684800
+  },
+  "source": {
+    "rustRevision": "2aa6abf53dc8c597d5f9c6e5f195c4080b5a61bf",
+    "psiserveRevision": "65c551f87bdbb4aafb9a18caa41a8614189b82fc",
+    "archiveListSha256": "0dcdd481acb35d3a775c13ff62f04ea027982f9a6e8e0355a5daa02f8685c728",
+    "linuxPatchSha256": "2717970e9abd3bfc27893857485469a613785e03604c63b4926db81af91a3af3"
+  },
+  "measurements": [
+    {
+      "rustJobs": 9,
+      "rustBuildSeconds": 439,
+      "binaryenWorkers": 1,
+      "binaryenApproxWallSeconds": 835
+    },
+    {
+      "rustJobs": 8,
+      "rustBuildSeconds": 376,
+      "binaryenWorkers": 8,
+      "binaryenApproxWallSeconds": 87
+    }
+  ],
+  "measurementNotes": [
+    "Rust stage timings exclude the cross LLVM build and setup. The workloads ran alongside other jobs.",
+    "The first trial resumed after porting changes and ran the final checks separately after the driver was edited during optimization. The second build resumed its own LLVM compilation at increased parallelism."
+  ],
+  "byteComparison": {
+    "llvmObjects": {
+      "files": 1984,
+      "matched": true,
+      "sha256sumManifest": "356480e01d62eda7f8924987f103c4bfa46f9b904246b37469688ee2f1cd0ad3"
+    },
+    "llvmStaticArchives": {
+      "files": 111,
+      "matched": true,
+      "sha256sumManifest": "61fdf50ca91ae7b377b997d4ff6e3d85ccf42850d62569a86e4511c0fb621f44"
+    },
+    "targetSysroot": {
+      "files": 301,
+      "matched": true,
+      "sha256sumManifest": "0c3053f222a3e28bee230b90e98b9bb5a2a429b348314217442127f46813b7ea"
+    },
+    "nativeStage1Sha256": "b61e6e42faf2b0bac43624af3d76ed811c288f96ee2b1b197b85ac731f833829",
+    "rawWasmStage2": {
+      "bytes": 135115389,
+      "sha256": "59e0cc00c4278db5be98c45af694d52c259e3dccc375b38708f66657920a7d22"
+    },
+    "releaseFiles": {
+      "libcompiler_builtins-ae01d8d185266c88.rlib": {
+        "bytes": 1213450,
+        "sha256": "98c0b98b1e9d26fcf21789ac8a06e7ff0dd41c18ed0a2119b8106a9777e4c114"
+      },
+      "libcompiler_builtins-ae01d8d185266c88.rmeta": {
+        "bytes": 2071216,
+        "sha256": "b909ef8643dd38cb64ae50a533d58869fb68d47e4e6d559e78cf2fec9e2b4143"
+      },
+      "libcore-a7a7d50c9ff2a514.rlib": {
+        "bytes": 1014436,
+        "sha256": "e9c88e887436a44118c2eceba0ecbba2473fdf615eb832da1e83ee3d1ebe0a86"
+      },
+      "libcore-a7a7d50c9ff2a514.rmeta": {
+        "bytes": 45887642,
+        "sha256": "55903bfaddac2698eaf71672f1f173a45cb96be1ef3413282d4a89b668f59e6b"
+      },
+      "rustc.wasm": {
+        "bytes": 65944016,
+        "sha256": "ab4c142bd7c0e26d8de8b88d4244e297f0791cc6003599dc134acb6ba6752131"
+      }
+    },
+    "matched": true
+  },
+  "tests": {
+    "macroAndProcessChecksPassedPerBuild": 6,
+    "frozenCargoBuildScriptPassedBoth": true,
+    "node": "25.9.0",
+    "nodeGrayCasesPerCompiler": 4096,
+    "nodeRawAndOptimizedMatched": true,
+    "repeatCompileAndInvalidSourcePassed": true
+  },
+  "nativeVsWasm": {
+    "scope": "Matched target libraries, flags, path remapping and LLD versions. Only these two freestanding examples were compared.",
+    "linkedAndOrdinaryObjectsMatched": true,
+    "ltoBitcodeMatched": false,
+    "observation": "The native LLVM producer records a Git revision. Both native bitcode files were 40 bytes larger. Disassembled IR matched.",
+    "gray": {
+      "sourceSha256": "a7378f7a3b1823e610b08691cef2c3441ff7754e12b6249855e171ea14569015",
+      "linkedSha256": "a4c22fdc8eae58e533eb0d682544ac828aaba1eef4cb502bdb356b83852a61ec",
+      "objectSha256": "55db54c2775c7ef405f0c798889383687e340843e869469dab8ab33a21ca2f8f",
+      "nativeLtoBitcodeSha256": "c966cc8b80210a7cefa240d723cd9297b5649aa94b213b07f3a8115460256fbe",
+      "wasmLtoBitcodeSha256": "449811df608b51826ec547072555032ee20fd443c42295b13cd92fd0464d2696",
+      "disassembledIrSha256": "034eff1883d4a2b8b33081d8e4460e8e140f7c2574f05c35e8bfda44480f817f"
+    },
+    "generic": {
+      "sourceSha256": "defd9f5d6b0df8760bf633f5e8d009d8127985e14d13388159b45caa8b5cd6c8",
+      "linkedSha256": "68e19cd81714c238cae881fe6d92f75c83e2ecd56ccafa82c7e912b7513dd4d0",
+      "objectSha256": "d6055f06b51f6702207eef794a1ed3516f117e77d571267e3a2728a128608412",
+      "nativeLtoBitcodeSha256": "5cdff3c54deed3be6fb62a419e32ad3d50c1af20a7f218ace7d3770f9d4323ae",
+      "wasmLtoBitcodeSha256": "ffc92a036bef3486264fa31f9677f3e5ed2d8e19a053969936f6db30978cadec",
+      "disassembledIrSha256": "756c4549387775517f2278a632746e2a79e2ce451ff0b960ef551ef0ec3bb0d6"
+    }
+  },
+  "legacyOptimizerCheck": {
+    "scope": "One Linux optimization of the earlier Mac-built raw compiler reproduced its previous optimized digest.",
+    "rawSha256": "d4cb5dcf4604916ee928018ae2e362e042537469a9c5129a25aa2bf8e1ec1e0c",
+    "optimizedSha256": "8b57a1067fe79fa4533efb9a7963fe5354bffb334265a38af2445703986867c4",
+    "optimizerSha256": "8f25e9fd5db0fc5f210003aaa432922feb2e52d309e430def2f929e34da9466b"
+  }
+}
