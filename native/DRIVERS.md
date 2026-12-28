@@ -2,7 +2,7 @@
 
 Download **one** [native kit](https://github.com/gofractally/wasm-toolchain/releases/tag/native-v0.1.0-rc.3) for Apple Silicon macOS or x86-64 Linux. Check it against the release SHA256SUMS and extract it. Keep `bin/` and `compilers/` together. The Mac binary is ad hoc signed and has no Apple notarization. Linux requires glibc 2.39+ and libgcc.
 
-The eight command names point to one native Rust launcher. It runs pinned WebAssembly programs in Wasmtime, entirely offline. No system LLVM, Rust, Node.js, Python or Wasmtime installation is needed for the commands themselves. Use your own CMake, Ninja or Cargo when your project requires them. For a complete Psibase application use [clpsi and its chain-selected SDK](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.2).
+The eight command names point to one native Rust launcher. It runs pinned WebAssembly programs in Wasmtime, entirely offline. No system LLVM, Rust, Node.js, Python or Wasmtime installation is needed for the commands themselves. Use your own CMake, Ninja or Cargo when your project requires them. For a complete Psibase application use [the psidk application builder](https://github.com/gofractally/psisdk#standalone-sdk).
 
 ## Try it
 

@@ -34,7 +34,7 @@ The **[compiler driver guide](native/DRIVERS.md)** covers clang, clang++, wasm-l
 
 For an isolated single-file build, use `"$kit/bin/wasm-toolchain" --tools "$kit/compilers" --sandbox --measure-gas answer.cpp -o measured.wasm`. The [resource controls](native/README.md#resource-budgets) cover memory, scratch space, process CPU time and fuel in this mode.
 
-For applications linked to a Psibase network use [clpsi](https://github.com/gofractally/psisdk/releases/tag/v0.2.0-rc.2). It installs the reviewed SDK matching that network.
+For a Psibase application, use [PsiSDK](https://github.com/gofractally/psisdk#standalone-sdk). Its `psidk` command downloads pinned compiler packs, builds projects and verifies releases. Use `clpsi` to sign in to a network.
 
 ## Compile in a browser
 
